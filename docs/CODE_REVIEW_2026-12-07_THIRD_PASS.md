@@ -28,3 +28,12 @@ Reviewed the pinned DLM transport and server, Atrium acquisition, KDE KWin
 library transport test to the Arch CI job, plus Python regression tests.
 Neither socket tests nor static review establish FPS on the user's physical GPU.
 A physical simultaneous benchmark in both launch orders is still required.
+
+## Release gate
+
+The transport and lease-readiness changes address startup/handoff failures;
+they are not evidence of a steady-state FPS improvement. Do not mark the
+shared-GPU issue resolved based on them. The workflow now supports manual
+runs from Actions > CI > Run workflow; require successful checks for the
+actual installed commit, not an older green run. Verify both the native and
+auto presentation profiles on hardware before preferring one for a specific GPU.
