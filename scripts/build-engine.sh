@@ -9,7 +9,9 @@ set -euo pipefail
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 WORK=${WORK:-/var/lib/multi-seat-arch/build}
 JOBS=${JOBS:-$(nproc)}
-ENGINE_REV=plasma-drm-v1
+ENGINE_REV=plasma-drm-v2
+DLM_REF=68c48758c46d93c8e83abb2fb1ec168fa13d1a53
+TOML_REF=62ce93ceb713dc49909d0fef1411f9d37bef83f2
 
 export PKG_CONFIG_PATH="/usr/local/lib/pkgconfig:/usr/local/lib64/pkgconfig:${PKG_CONFIG_PATH:-}"
 
@@ -79,7 +81,7 @@ build_meson() {
   ninja -C "$dir/build" install
 }
 
-clone_or_checkout https://github.com/cktan/tomlc99.git tomlc99
+clone_or_checkout https://github.com/cktan/tomlc99.git tomlc99 "$TOML_REF"
 build_make tomlc99
 
 if [[ -e /usr/local/lib/pkgconfig && ! -d /usr/local/lib/pkgconfig ]]; then
@@ -123,16 +125,10 @@ rm -f /tmp/msa-libtoml-check
 
 echo "libtoml detectada: $(pkg-config --modversion libtoml)"
 
-clone_or_checkout \
-  https://gerrit.automotivelinux.org/gerrit/src/drm-lease-manager \
-  drm-lease-manager \
-  "" \
-  https://github.com/AGLExport/drm-lease-manager.git
-if [[ -f drm-lease-manager/meson.build ]]; then
-  build_meson drm-lease-manager
-else
-  build_make drm-lease-manager
-fi
+# Pin the reviewed mirror revision so upgrades cannot silently change lease
+# allocation behavior. A new directory avoids an old Gerrit checkout.
+clone_or_checkout https://github.com/AGLExport/drm-lease-manager.git drm-lease-manager-pinned "$DLM_REF"
+build_meson drm-lease-manager-pinned
 ldconfig
 
 bin=/usr/local/bin/drm-lease-manager

@@ -491,6 +491,14 @@ def _keyboard_layout() -> str:
     return "us"
 
 
+def _start_dlm(dlm: str, seats: list[Seat]) -> None:
+    from .lease_config import write_configs
+
+    for card, path in write_configs(seat.connector for seat in seats).items():
+        _systemd_run(f"msa-dlm-{card}", [dlm, "--config", str(path), f"/dev/dri/{card}"],
+                     properties=["Restart=on-failure", "RestartSec=1s"])
+
+
 def _start_seat(config: Config, seat: Seat) -> None:
     raise RuntimeError("KWin runtime layer was not installed.")
 
@@ -544,9 +552,7 @@ def activate_now(config: Config) -> None:
         if not dlm:
             raise RuntimeError("drm-lease-manager não encontrado.")
         seats = active_seats(config)
-        cards = sorted({seat.connector.split("-", 1)[0] for seat in seats})
-        for card in cards:
-            _systemd_run(f"msa-dlm-{card}", [dlm, f"/dev/dri/{card}"], properties=["Restart=on-failure", "RestartSec=1s"])
+        _start_dlm(dlm, seats)
         sync_devices_now(config)
         for seat in seats:
             _start_seat(config, seat)

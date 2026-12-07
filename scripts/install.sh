@@ -8,13 +8,13 @@ fi
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-ENGINE_REV=plasma-drm-v1
+ENGINE_REV=plasma-drm-v2
 ENGINE_STAMP=/usr/local/share/multi-seat-arch/engine-version
 
 sudo pacman -S --needed --noconfirm \
   python python-pyqt6 python-pip python-evdev qt6-wayland \
   libinput systemd pciutils polkit acl xorg-xwayland util-linux bubblewrap desktop-file-utils libpulse sddm \
-  plasma-workspace kwin plasma-desktop polkit-kde-agent powerdevil konsole mesa mesa-utils vulkan-tools
+  plasma-workspace kwin plasma-desktop polkit-kde-agent powerdevil konsole mesa mesa-utils vulkan-tools wayland-utils xorg-xrandr
 
 # exp23 enabled the boot hook directly from multi-user.target while the normal
 # graphical.target transaction was still pending. Disable/remove only that exact

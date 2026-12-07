@@ -95,6 +95,19 @@ def _start_kwin(*, greeter: bool) -> tuple[subprocess.Popen, dict[str, str]]:
     for key in ("KWIN_DRM_LEASE_FD", "KWIN_DRM_LEASE", "KWIN_DRM_DEVICES", "KWIN_RENDER_NODES"):
         client_env.pop(key, None)
     client_env["WAYLAND_DISPLAY"] = display
+    # The wrapper binds its socket before KWin has a live Wayland server.
+    # A real protocol round trip distinguishes readiness from a listening fd.
+    probe = shutil.which("wayland-info")
+    if probe:
+        try:
+            result = subprocess.run([probe], env=client_env, text=True,
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                                    timeout=15, check=False)
+            if result.returncode:
+                raise RuntimeError(f"KWin Wayland probe failed: {result.stderr.strip()}")
+        except BaseException:
+            base._terminate(proc)
+            raise
     return proc, client_env
 
 
@@ -171,10 +184,9 @@ def _x11_env_from_kwin_wrapper(wrapper_pid: int, timeout: float = 2.0) -> dict[s
 def _restore_user_runtime(env: dict[str, str]) -> None:
     isolated_runtime = Path(env.get("XDG_RUNTIME_DIR", ""))
     display = env.get("WAYLAND_DISPLAY", "")
-    if isolated_runtime and display and not os.path.isabs(display):
-        env["WAYLAND_DISPLAY"] = str(isolated_runtime / display)
-
     user_runtime = Path(f"/run/user/{os.getuid()}")
+    if display and not os.path.isabs(display) and isolated_runtime != user_runtime:
+        env["WAYLAND_DISPLAY"] = str(isolated_runtime / display)
     env["XDG_RUNTIME_DIR"] = str(user_runtime)
     env.pop("PULSE_SERVER", None)
 

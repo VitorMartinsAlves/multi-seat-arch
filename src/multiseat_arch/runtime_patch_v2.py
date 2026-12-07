@@ -136,8 +136,7 @@ def install(backend: ModuleType) -> None:
             if not dlm:
                 raise RuntimeError("drm-lease-manager não encontrado.")
             seats = backend.active_seats(config)
-            for card in sorted({s.connector.split("-", 1)[0] for s in seats}):
-                backend._systemd_run(f"msa-dlm-{card}", [dlm, f"/dev/dri/{card}"], properties=["Restart=on-failure", "RestartSec=1s"])
+            backend._start_dlm(dlm, seats)
             backend.sync_devices_now(config)
             for seat in seats:
                 backend._start_seat(config, seat)

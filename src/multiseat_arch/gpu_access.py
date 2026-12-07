@@ -56,15 +56,28 @@ def report_render_access(card: str) -> bool:
     return False
 
 
-def gpu_status() -> dict:
+def gpu_status(pids: list[int] | None = None, seconds: float = 2.0) -> dict:
     """Collect comparable renderer and scheduling information in each seat."""
     import shutil
     import subprocess
+    from concurrent.futures import ThreadPoolExecutor
+    from .gpu_diagnostics import process_snapshot, renderer_summary, sample_processes
 
     seat = os.environ.get("XDG_SEAT", "")
     match = re.fullmatch(r"seat-(card[0-9]+)-[A-Za-z0-9_-]+", seat)
     card = os.environ.get("MSA_GPU_CARD", "") or (match.group(1) if match else "")
     nodes = render_nodes(card) if card else sorted(Path("/dev/dri").glob("renderD*"))
+    # Sample the game before running renderer probes, which could perturb it.
+    process_sample = sample_processes(pids, seconds) if pids else None
+    access = {}
+    for node in nodes:
+        try:
+            fd = os.open(node, os.O_RDWR | os.O_CLOEXEC)
+        except OSError:
+            access[str(node)] = False
+        else:
+            os.close(fd)
+            access[str(node)] = True
     result = {
         "uid": os.getuid(),
         "seat": seat,
@@ -74,18 +87,36 @@ def gpu_status() -> dict:
             "MESA_LOADER_DRIVER_OVERRIDE", "GALLIUM_DRIVER", "VK_ICD_FILENAMES",
             "VK_DRIVER_FILES", "MESA_VK_WSI_PRESENT_MODE",
         ) if name in os.environ},
-        "render_nodes": {str(node): os.access(node, os.R_OK | os.W_OK) for node in nodes},
-        "nice": os.getpriority(os.PRIO_PROCESS, 0),
+        "render_nodes": access,
+        "process": process_snapshot(os.getpid()),
+        "game_sample": process_sample,
     }
-    for name, flags in (("glxinfo", ["-B"]), ("vulkaninfo", ["--summary"])):
-        binary = shutil.which(name)
+    probes = [
+        ("glxinfo", "glxinfo", ["-B"]),
+        ("vulkaninfo", "vulkaninfo", ["--summary"]),
+        ("eglinfo", "eglinfo", ["-B"]),
+        ("kwin", "qdbus6", ["org.kde.KWin", "/KWin", "supportInformation"]),
+        ("outputs", "kscreen-doctor", ["-o"]),
+        ("wayland", "wayland-info", []),
+    ]
+    session = os.environ.get("XDG_SESSION_ID", "")
+    if session:
+        probes.append(("logind", "loginctl", ["show-session", session,
+                       "-p", "Active", "-p", "State", "-p", "Seat", "-p", "Type", "-p", "Scope"]))
+
+    def probe(spec):
+        name, program, flags = spec
+        binary = shutil.which(program)
         if not binary:
-            result[name] = {"error": "command not installed"}
-            continue
+            return name, {"error": "command not installed"}
         try:
             proc = subprocess.run([binary, *flags], text=True, stdout=subprocess.PIPE,
                                   stderr=subprocess.STDOUT, timeout=15, check=False)
-            result[name] = {"returncode": proc.returncode, "output": proc.stdout}
+            return name, {"returncode": proc.returncode, "output": proc.stdout}
         except (OSError, subprocess.TimeoutExpired) as exc:
-            result[name] = {"error": str(exc)}
+            return name, {"error": str(exc)}
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        result.update(pool.map(probe, probes))
+    result["renderer_summary"] = renderer_summary(result)
     return result

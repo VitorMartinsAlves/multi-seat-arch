@@ -43,7 +43,12 @@ def _build_parser() -> argparse.ArgumentParser:
     sub.add_parser("discover")
     sub.add_parser("doctor")
     sub.add_parser("status")
-    sub.add_parser("gpu-status", help="diagnóstico OpenGL/Vulkan do seat atual; execute sem sudo")
+    gpu = sub.add_parser("gpu-status", help="diagnóstico OpenGL/Vulkan do seat atual; execute sem sudo")
+    gpu.add_argument("--pid", type=int, action="append", default=[], help="PID real do jogo; repita para vários processos")
+    gpu.add_argument("--sample-seconds", type=float, default=2.0)
+    compare = sub.add_parser("gpu-compare", help="compara dois relatórios gpu-status")
+    compare.add_argument("seat_a", type=Path)
+    compare.add_argument("seat_b", type=Path)
     sub.add_parser("plasma-enable", help="ativa o backend KWin/Plasma experimental")
     sub.add_parser("login-enable", help="ativa greeter por tela e login de qualquer usuário local")
     sub.add_parser("login-status", help="mostra se o login dinâmico está ativo")
@@ -218,7 +223,15 @@ def main() -> int:
         if args.cmd == "gpu-status":
             from .gpu_access import gpu_status
 
-            print(json.dumps(gpu_status(), indent=2, ensure_ascii=False))
+            print(json.dumps(gpu_status(args.pid, args.sample_seconds), indent=2, ensure_ascii=False))
+            return 0
+
+        if args.cmd == "gpu-compare":
+            from .gpu_diagnostics import compare_reports
+
+            a = json.loads(args.seat_a.read_text(encoding="utf-8"))
+            b = json.loads(args.seat_b.read_text(encoding="utf-8"))
+            print(json.dumps(compare_reports(a, b), indent=2, ensure_ascii=False))
             return 0
 
         if args.cmd == "plasma-enable":
