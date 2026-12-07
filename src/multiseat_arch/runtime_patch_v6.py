@@ -133,13 +133,10 @@ def install(backend: ModuleType) -> None:
     if getattr(backend, "_msa_runtime_patch_v6_installed", False):
         return
 
-    previous_start_seat = backend._start_seat
-
     def start_seat(config, seat) -> None:
         compositor_name = Path(config.compositor).name
         if compositor_name != PLASMA_COMPOSITOR:
-            previous_start_seat(config, seat)
-            return
+            raise RuntimeError("Somente KDE Plasma/KWin é suportado.")
 
         account = pwd.getpwnam(seat.user)
         uid = account.pw_uid
@@ -176,12 +173,13 @@ def install(backend: ModuleType) -> None:
             "KDE_SESSION_VERSION": "6",
             "KWIN_DRM_LEASE": seat.connector,
             "KWIN_DRM_DEVICES": f"/dev/dri/{card}",
+            "MSA_GPU_CARD": card,
             "QT_QPA_PLATFORM": "wayland;xcb",
             "MOZ_ENABLE_WAYLAND": "1",
         }
 
         unit = f"msa-seat-{seat.name}"
-        properties = _seat_service_properties()
+        properties = _seat_service_properties() + ["CPUWeight=100", "IOWeight=100"]
         graphics_groups = _graphics_supplementary_groups()
         if graphics_groups:
             properties.append("SupplementaryGroups=" + " ".join(graphics_groups))
@@ -230,6 +228,9 @@ def install(backend: ModuleType) -> None:
                 "RestartSec=2s",
                 "StartLimitBurst=3",
                 "StartLimitIntervalSec=30s",
+                *(["SupplementaryGroups=render"] if "render" in graphics_groups else []),
+                "CPUWeight=100",
+                "IOWeight=100",
             ],
             no_block=True,
         )

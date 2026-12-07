@@ -103,7 +103,7 @@ def doctor(config: Config | None = None) -> list[Check]:
         missing = _ldd_missing(dlm)
         checks.append(Check(not missing, "bibliotecas do drm-lease-manager" if not missing else "drm-lease-manager: " + "; ".join(missing)))
 
-    comp = config.compositor if config else "/usr/local/bin/labwc"
+    comp = config.compositor if config else "/usr/local/bin/kwin-wayland-msa"
     comp_path = str(Path(comp)) if Path(comp).is_file() else _resolve_binary(Path(comp).name)
     checks.append(Check(comp_path is not None, f"compositor: {comp}"))
     if comp_path:
@@ -130,6 +130,8 @@ def _seat_has_configured_input(config: Config, seat: Seat) -> bool:
 
 def validate(config: Config) -> list[str]:
     errors: list[str] = []
+    if Path(config.compositor).name != "kwin-wayland-msa":
+        errors.append("Somente KDE Plasma/KWin é suportado.")
     if config.version != 2:
         errors.append(f"Versão de configuração não suportada: {config.version}")
 

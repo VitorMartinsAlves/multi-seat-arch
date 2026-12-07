@@ -36,6 +36,7 @@ def _start_kwin(*, greeter: bool) -> tuple[subprocess.Popen, dict[str, str]]:
         {
             "KWIN_DRM_LEASE_FD": str(KWIN_FIXED_LEASE_FD),
             "KWIN_DRM_DEVICES": f"/dev/dri/{card}",
+            "MSA_GPU_CARD": card,
             "XDG_RUNTIME_DIR": str(runtime),
             "XDG_SESSION_TYPE": "wayland",
             "QT_QPA_PLATFORM": "wayland",

@@ -8,14 +8,13 @@ fi
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-ENGINE_REV=direct-input-v3
+ENGINE_REV=plasma-drm-v1
 ENGINE_STAMP=/usr/local/share/multi-seat-arch/engine-version
 
 sudo pacman -S --needed --noconfirm \
   python python-pyqt6 python-pip python-evdev qt6-wayland \
   libinput systemd pciutils polkit acl xorg-xwayland util-linux bubblewrap desktop-file-utils libpulse sddm \
-  lxqt-session lxqt-wayland-session lxqt-panel lxqt-runner lxqt-config lxqt-policykit lxqt-themes \
-  pcmanfm-qt qterminal xfce4-terminal
+  plasma-workspace kwin plasma-desktop polkit-kde-agent powerdevil konsole mesa mesa-utils vulkan-tools
 
 # exp23 enabled the boot hook directly from multi-user.target while the normal
 # graphical.target transaction was still pending. Disable/remove only that exact
@@ -108,53 +107,27 @@ sudo udevadm settle || true
 
 engine_needs_build=0
 dlm_bin=$(command -v drm-lease-manager || true)
-if [[ -z "$dlm_bin" || ! -x /usr/local/bin/labwc ]]; then
+if [[ -z "$dlm_bin" ]]; then
   engine_needs_build=1
 elif ldd "$dlm_bin" 2>/dev/null | grep -q 'not found'; then
   engine_needs_build=1
-elif ldd /usr/local/bin/labwc 2>/dev/null | grep -q 'not found'; then
-  engine_needs_build=1
 elif [[ ! -f "$ENGINE_STAMP" ]] || [[ "$(cat "$ENGINE_STAMP" 2>/dev/null || true)" != "$ENGINE_REV" ]]; then
-  echo "Engine multiseat antiga detectada; recompilando suporte de input direto..."
+  echo "Atualizando engine DRM lease para Plasma..."
   engine_needs_build=1
 fi
 
 if (( engine_needs_build )); then
-  echo "Compilando engine DRM lease + input multiseat..."
+  echo "Compilando engine DRM lease..."
   sudo bash scripts/build-engine.sh
 fi
 
-# KWin's own wrapper creates the XWayland display sockets/Xauthority and
-# publishes DISPLAY. fd 198 is explicitly inheritable before this launcher is
-# exec'd, so it remains available to the patched kwin_wayland child.
-KWIN_ROOT=/opt/multi-seat-arch/kwin-plasma/usr
-if [[ -x "$KWIN_ROOT/bin/kwin_wayland_wrapper" ]]; then
-  sudo tee /usr/local/bin/kwin-wayland-msa >/dev/null <<'EOF'
-#!/usr/bin/env bash
-set -e
-ROOT=/opt/multi-seat-arch/kwin-plasma/usr
-export PATH="$ROOT/bin:$PATH"
-export LD_LIBRARY_PATH="$ROOT/lib:${LD_LIBRARY_PATH:-}"
-if [[ -d "$ROOT/lib/qt6/plugins" ]]; then
-  export QT_PLUGIN_PATH="$ROOT/lib/qt6/plugins:${QT_PLUGIN_PATH:-}"
-fi
-exec "$ROOT/bin/kwin_wayland_wrapper" --xwayland "$@"
-EOF
-  sudo chmod 0755 /usr/local/bin/kwin-wayland-msa
-elif [[ -x "$KWIN_ROOT/bin/kwin_wayland" ]]; then
-  echo "Aviso: kwin_wayland_wrapper não está no build experimental; X11/Steam pode não funcionar." >&2
-  sudo tee /usr/local/bin/kwin-wayland-msa >/dev/null <<'EOF'
-#!/usr/bin/env bash
-set -e
-ROOT=/opt/multi-seat-arch/kwin-plasma/usr
-export PATH="$ROOT/bin:$PATH"
-export LD_LIBRARY_PATH="$ROOT/lib:${LD_LIBRARY_PATH:-}"
-if [[ -d "$ROOT/lib/qt6/plugins" ]]; then
-  export QT_PLUGIN_PATH="$ROOT/lib/qt6/plugins:${QT_PLUGIN_PATH:-}"
-fi
-exec "$ROOT/bin/kwin_wayland" --xwayland "$@"
-EOF
-  sudo chmod 0755 /usr/local/bin/kwin-wayland-msa
+# Build the isolated KWin for the installed distribution version, never Labwc.
+kwin_pkg=$(pacman -Q kwin | awk '{print $2}')
+kwin_ver=$(printf '%s' "$kwin_pkg" | sed -E 's/-[0-9]+(\.[0-9]+)*$//')
+kwin_stamp=/usr/local/share/multi-seat-arch/kwin-plasma-version
+if [[ ! -x /usr/local/bin/kwin-wayland-msa || ! -x /opt/multi-seat-arch/kwin-plasma/usr/bin/kwin_wayland_wrapper ]] || \
+   [[ "$(cat "$kwin_stamp" 2>/dev/null || true)" != "$kwin_ver-fixed-fd198-xwayland-lease-v2" ]]; then
+  bash scripts/build-kwin-plasma.sh
 fi
 
 sudo python -m pip install --break-system-packages --disable-pip-version-check .

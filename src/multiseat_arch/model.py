@@ -48,7 +48,7 @@ class Seat:
 @dataclass(slots=True)
 class Config:
     version: int = 2
-    compositor: str = "/usr/local/bin/labwc"
+    compositor: str = "/usr/local/bin/kwin-wayland-msa"
     seats: list[Seat] = field(default_factory=list)
     devices: list[DeviceRule] = field(default_factory=list)
 
@@ -87,9 +87,11 @@ class Config:
                 f"Versão de configuração não suportada: {raw_version}"
             )
 
-        compositor = data.get("compositor", "/usr/local/bin/labwc")
+        compositor = data.get("compositor", "/usr/local/bin/kwin-wayland-msa")
         if not isinstance(compositor, str):
             raise ValueError("'compositor' precisa ser uma string.")
+        if compositor in {"labwc", "/usr/local/bin/labwc", "/usr/bin/labwc"}:
+            compositor = "/usr/local/bin/kwin-wayland-msa"
 
         raw_seats = data.get("seats", [])
         if not isinstance(raw_seats, list):

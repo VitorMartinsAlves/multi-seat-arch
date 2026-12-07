@@ -9,19 +9,11 @@ set -euo pipefail
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 WORK=${WORK:-/var/lib/multi-seat-arch/build}
 JOBS=${JOBS:-$(nproc)}
-WLROOTS_REF=${WLROOTS_REF:-0.20.2}
-LABWC_REF=${LABWC_REF:-0.20.2}
-ENGINE_REV=direct-input-v3
+ENGINE_REV=plasma-drm-v1
 
 export PKG_CONFIG_PATH="/usr/local/lib/pkgconfig:/usr/local/lib64/pkgconfig:${PKG_CONFIG_PATH:-}"
 
-pacman -S --needed --noconfirm \
-  git make meson ninja wget gcc cmake pkgconf patch acl \
-  libdrm wayland wayland-protocols libxkbcommon libinput seatd \
-  libunwind pixman cairo libjpeg-turbo libwebp libpng mesa pango \
-  lcms2 mtdev libva colord pipewire freerdp neatvnc aml libxml2 glib2 \
-  hwdata libdisplay-info libliftoff xorg-xwayland libxcb \
-  xcb-util-renderutil xcb-util-wm librsvg libsfdo
+pacman -S --needed --noconfirm git make meson ninja gcc cmake pkgconf patch libdrm
 
 cat >/etc/ld.so.conf.d/multi-seat-arch.conf <<'EOF'
 /usr/local/lib
@@ -143,66 +135,11 @@ else
 fi
 ldconfig
 
-clone_or_checkout \
-  https://gitlab.freedesktop.org/wlroots/wlroots.git \
-  wlroots \
-  "$WLROOTS_REF"
-
-PATCH="$WORK/wlroots-multiseat.patch"
-wget -qO "$PATCH" \
-  https://raw.githubusercontent.com/garlett/multiseat/wlroots-0.20/multiseat.patch
-
-if git -C wlroots apply --check "$PATCH"; then
-  git -C wlroots apply "$PATCH"
-else
-  echo "O patch DRM lease não é compatível com wlroots $WLROOTS_REF." >&2
-  exit 2
-fi
-
-python "$SCRIPT_DIR/patch_wlroots_input.py" \
-  "$WORK/wlroots/backend/session/session.c"
-
-grep -q 'getenv("DRM_LEASE")' wlroots/backend/session/session.c || {
-  echo "Falha: patch DRM_LEASE não foi aplicado." >&2
-  exit 3
-}
-grep -q 'Failed to directly open multiseat input' wlroots/backend/session/session.c || {
-  echo "Falha: transformação de input direto não foi aplicada." >&2
-  exit 10
-}
-if grep -q '\\t/\* Multi Seat Arch' wlroots/backend/session/session.c; then
-  echo "Falha: transformação gerou escape literal \\t no C." >&2
-  exit 13
-fi
-grep -q "dependency('libdlmclient')" wlroots/meson.build || {
-  echo "Falha: wlroots não foi ligado ao libdlmclient." >&2
-  exit 3
-}
-
-build_meson wlroots
-ldconfig
-
-clone_or_checkout https://github.com/labwc/labwc.git labwc "$LABWC_REF"
-build_meson labwc --wrap-mode=nodownload
-ldconfig
-
-for bin in /usr/local/bin/drm-lease-manager /usr/local/bin/labwc; do
-  [[ -x "$bin" ]] || {
-    echo "Falha: $bin não foi instalado." >&2
-    exit 4
-  }
-
-  missing=$(ldd "$bin" | grep 'not found' || true)
-  if [[ -n "$missing" ]]; then
-    echo "Falha: bibliotecas ausentes em $bin:" >&2
-    echo "$missing" >&2
-    exit 5
-  fi
-done
-
-/usr/local/bin/labwc --version >/dev/null
+bin=/usr/local/bin/drm-lease-manager
+[[ -x "$bin" ]] || { echo "Falha: $bin não foi instalado." >&2; exit 4; }
+missing=$(ldd "$bin" | grep 'not found' || true)
+[[ -z "$missing" ]] || { echo "$missing" >&2; exit 5; }
+pkg-config --exists libdlmclient
 install -d /usr/local/share/multi-seat-arch
 printf '%s\n' "$ENGINE_REV" >/usr/local/share/multi-seat-arch/engine-version
-
-echo "Engine DRM lease instalada e validada."
-echo "wlroots: $WLROOTS_REF / labwc: $LABWC_REF / engine: $ENGINE_REV"
+echo "Engine DRM lease para Plasma instalada."

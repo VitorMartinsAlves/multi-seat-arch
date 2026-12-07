@@ -199,6 +199,9 @@ def main() -> int:
     if not _wayland_socket_ready():
         return 3
 
+    from .gpu_access import report_render_access
+
+    report_render_access(os.environ.get("MSA_GPU_CARD", ""))
     _prepare_plasma_xdg_environment()
     _refresh_application_database()
 

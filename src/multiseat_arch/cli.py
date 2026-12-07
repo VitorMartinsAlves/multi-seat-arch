@@ -31,7 +31,6 @@ from .transitions import before_activation, before_restore
 from .users import create_seat_user
 
 PLASMA_EXPERIMENTAL = "/usr/local/bin/kwin-wayland-msa"
-LABWC_STABLE = "/usr/local/bin/labwc"
 
 
 def _slots_dict(obj):
@@ -45,7 +44,6 @@ def _build_parser() -> argparse.ArgumentParser:
     sub.add_parser("doctor")
     sub.add_parser("status")
     sub.add_parser("plasma-enable", help="ativa o backend KWin/Plasma experimental")
-    sub.add_parser("plasma-disable", help="volta ao backend Labwc estável")
     sub.add_parser("login-enable", help="ativa greeter por tela e login de qualquer usuário local")
     sub.add_parser("login-disable", help="desativa o greeter e volta ao usuário fixo por seat")
     sub.add_parser("login-status", help="mostra se o login dinâmico está ativo")
@@ -224,13 +222,6 @@ def main() -> int:
                 )
             _set_compositor(PLASMA_EXPERIMENTAL)
             print("Backend Plasma/KWin experimental ativado na configuração.")
-            return 0
-
-        if args.cmd == "plasma-disable":
-            if dynamic_login.enabled():
-                raise RuntimeError("Desative primeiro o login dinâmico com: multi-seat-arch login-disable")
-            _set_compositor(LABWC_STABLE)
-            print("Backend Labwc estável restaurado na configuração.")
             return 0
 
         if args.cmd == "login-enable":
