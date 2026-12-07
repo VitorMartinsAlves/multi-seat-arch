@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import re
+from . import dynamic_login
 from pathlib import Path
 from types import ModuleType
 
@@ -10,14 +12,10 @@ ACL_STATE = Path("/run/multi-seat-arch/input-acls.json")
 def install(backend: ModuleType) -> None:
     """Prepare evdev access for DRM-lease multiseat compositors.
 
-    Real-hardware testing on systemd 261 showed that logind creates the correct
-    custom seats and sessions, but open_device() can still reject input access
-    because the transient compositor session has no conventional active VT.
-    The wlroots engine patch opens only /dev/input/event* directly when
-    DRM_LEASE is active. Here we grant each configured seat user an ACL only on
-    the event nodes assigned to that seat, while keeping logind/XDG_SEAT for
-    libinput's seat filtering. Grants live only for the multiseat runtime and are
-    explicitly revoked on restore/rollback.
+    Legacy fixed-user services can use a transient event-node ACL. The normal
+    KDE Atrium path is authenticated dynamically: logind owns device access
+    for the active session on each hardware seat. Never grant keyboard or
+    mouse access to a username saved in legacy configuration in this mode.
     """
     if getattr(backend, "_msa_runtime_patch_v4_installed", False):
         return
@@ -47,7 +45,7 @@ def install(backend: ModuleType) -> None:
     def revoke_input_acls() -> None:
         if backend.command_exists("setfacl"):
             for user, event in _load_grants():
-                if Path(event).exists():
+                if re.fullmatch(r"/dev/input/event[0-9]+", event) and Path(event).exists():
                     backend._run(["setfacl", "-x", f"u:{user}", event], check=False)
         ACL_STATE.unlink(missing_ok=True)
 
@@ -129,8 +127,8 @@ def install(backend: ModuleType) -> None:
     def systemd_run(unit: str, command: list[str], *, uid=None, env=None, properties=None, no_block=False) -> None:
         patched_env = dict(env or {})
         if unit.startswith("msa-seat-"):
-            # Use the real custom logind seat. Forcing seatd made Labwc exit
-            # before creating a Wayland socket on the target Ice Lake notebook.
+            # Retain the fixed-user compatibility environment; the normal
+            # Atrium/KWin route uses its own active logind session.
             patched_env["LIBSEAT_BACKEND"] = "logind"
             patched_env["SEATD_VTBOUND"] = "0"
             # Never mask a missing input backend; a failure should roll back.
@@ -149,7 +147,10 @@ def install(backend: ModuleType) -> None:
 
         def sync_and_acl(cfg) -> None:
             original_sync(cfg)
-            grant_input_acls(cfg)
+            if not dynamic_login.enabled():
+                grant_input_acls(cfg)
+            # Dynamic login does not know which user will authenticate.
+            # KWin calls logind TakeDevice in the actual authenticated seat.
 
         backend.sync_devices_now = sync_and_acl
         try:
