@@ -116,12 +116,15 @@ if ! pkg-config --exists libtoml; then
   cat /usr/local/lib/pkgconfig/libtoml.pc >&2 || true
   exit 6
 fi
+link_check=$(mktemp -d)
+trap 'rm -rf "$link_check"' EXIT
 if ! printf '#include <toml.h>\nint main(void){return 0;}\n' \
-  | cc -x c - -o /tmp/msa-libtoml-check $(pkg-config --cflags --libs libtoml); then
+  | cc -x c - -o "$link_check/libtoml-check" $(pkg-config --cflags --libs libtoml); then
   echo "Falha: libtoml foi encontrada pelo pkg-config, mas não pode ser vinculada." >&2
   exit 7
 fi
-rm -f /tmp/msa-libtoml-check
+rm -rf "$link_check"
+trap - EXIT
 
 echo "libtoml detectada: $(pkg-config --modversion libtoml)"
 

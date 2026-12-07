@@ -33,7 +33,7 @@ DRM engine deltas depend on driver support; missing counters mean unknown.
 Vulkan enumeration can include software devices even when the game uses a
 hardware GPU. Neither open() nor a renderer string alone proves balanced FPS.
 
-If a render node is denied, inspect `journalctl -b -u msa-app-login-manager.service`
+If a render node is denied, inspect `journalctl -b -t multi-seat-arch-render` and `journalctl -b -u msa-app-login-manager.service`
 and `getfacl /dev/dri/renderD*`. The PAM hook grants only the selected render
 node and records prior permissions. Never chmod primary card nodes or grant
 the whole video group to compensate. The code deliberately does not widen an

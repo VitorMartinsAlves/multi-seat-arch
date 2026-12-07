@@ -25,3 +25,14 @@ class GPUDiagnosticsTests(unittest.TestCase):
         self.assertTrue(any("software" in w for w in result["warnings"]))
         self.assertIn("not measured", result["fps_balance"])
         self.assertIsNone(renderer_summary({})["glx_software"])
+
+    def test_compare_flags_actual_process_gpu_and_cpu_affinity(self):
+        a = {"uid": 1000, "seat": "seat-a", "card": "card1",
+             "game_sample": {"processes": [{"pid": 10, "cpu_affinity": [0, 1],
+                            "drm_clients": [{"pci": "0000:00:02.0", "node": "/dev/dri/renderD128"}]}]}}
+        b = {"uid": 1001, "seat": "seat-b", "card": "card1",
+             "game_sample": {"processes": [{"pid": 20, "cpu_affinity": [0],
+                            "drm_clients": [{"pci": "0000:01:00.0", "node": "/dev/dri/renderD129"}]}]}}
+        warnings = compare_reports(a, b)["warnings"]
+        self.assertIn("Actual game processes use different DRM devices", warnings)
+        self.assertIn("Sampled game CPU affinities differ", warnings)

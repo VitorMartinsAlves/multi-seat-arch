@@ -174,7 +174,38 @@ def compare_reports(a: dict, b: dict) -> dict:
         warnings.append("Different OpenGL renderers")
     if a.get("environment", {}).get("DISPLAY") and a["environment"].get("DISPLAY") == b.get("environment", {}).get("DISPLAY"):
         warnings.append("Both reports point to the same XWayland display")
-    return {"seat_a": {"seat": a.get("seat"), "renderer": ra},
-            "seat_b": {"seat": b.get("seat"), "renderer": rb},
+    def actual_processes(report):
+        return (report.get("game_sample") or {}).get("processes", [])
+
+    def scheduling(report):
+        games = actual_processes(report)
+        return [{"pid": p.get("pid"), "name": p.get("name"), "nice": p.get("nice"),
+                 "scheduler": p.get("scheduler"), "cpu_affinity": p.get("cpu_affinity"),
+                 "cpu_limits": [g.get("cpu.max") for g in p.get("cgroup", [])
+                                if g.get("cpu.max") and not g["cpu.max"].startswith("max ")],
+                 "drm_clients": p.get("drm_clients", []), "engine_deltas": p.get("engine_deltas", [])}
+                for p in games]
+
+    sa, sb = scheduling(a), scheduling(b)
+    if not sa or not sb:
+        warnings.append("No sampled game process on one or both seats")
+    else:
+        def gpu_ids(procs):
+            return {c["pci"] or c["node"] for p in procs for c in p["drm_clients"]
+                    if c["pci"] or c["node"]}
+        ga, gb = gpu_ids(sa), gpu_ids(sb)
+        if ga and gb and ga != gb:
+            warnings.append("Actual game processes use different DRM devices")
+        if not ga or not gb:
+            warnings.append("Game DRM device not observed on one or both seats")
+        if any(p["cpu_limits"] for p in sa) != any(p["cpu_limits"] for p in sb):
+            warnings.append("Only one sampled seat has a cgroup CPU quota")
+        affinities = lambda procs: {tuple(p["cpu_affinity"]) for p in procs if p["cpu_affinity"]}
+        if affinities(sa) and affinities(sb) and affinities(sa) != affinities(sb):
+            warnings.append("Sampled game CPU affinities differ")
+        if {p["nice"] for p in sa} != {p["nice"] for p in sb}:
+            warnings.append("Sampled game process nice levels differ")
+    return {"seat_a": {"seat": a.get("seat"), "renderer": ra, "games": sa},
+            "seat_b": {"seat": b.get("seat"), "renderer": rb, "games": sb},
             "warnings": warnings,
             "fps_balance": "not measured; compare in-game frame times and FPS"}

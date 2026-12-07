@@ -13,6 +13,7 @@ import re
 import stat
 import subprocess
 import sys
+import syslog
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -21,6 +22,13 @@ from .gpu_access import render_nodes
 STATE = Path("/run/multi-seat-arch-render")
 SEAT_RE = re.compile(r"seat-(card[0-9]+)-[A-Za-z0-9_-]+")
 NODE_RE = re.compile(r"/dev/dri/renderD[0-9]+")
+
+
+def _log(message: str, *, error: bool = False) -> None:
+    # PAM exec normally discards stdout/stderr. Keep useful diagnostics in
+    # the journal without recording any authentication credentials.
+    syslog.openlog("multi-seat-arch-render")
+    syslog.syslog(syslog.LOG_WARNING if error else syslog.LOG_INFO, message)
 
 
 def _command(*args: str) -> str:
@@ -127,17 +135,21 @@ def grant(user: str, seat: str) -> None:
             # Never widen the existing ACL mask and thus unrelated accounts'
             # access. A render node with a restrictive mask needs admin action.
             if not acl.get("mask:", acl.get("group:", "")).startswith("rw"):
-                print(f"MSA render ACL: restrictive mask on {node}", file=sys.stderr)
+                _log(f"Restrictive ACL mask on {node}", error=True)
                 continue
+            # If an administrator or udev changed this ACL since our first
+            # grant, the new value is the baseline. Do not restore a stale
+            # baseline from before that external change.
+            records = [r for r in records if r.get("node") != str(node)]
             record = {"node": str(node), "uid": uid, "identity": identity,
                       "old": acl.get(f"user:{uid}")}
             records.append(record)
             _write(path, records)  # persist before mutation for crash recovery
             _command("/usr/bin/setfacl", "-n", "-m", f"u:{uid}:rw", "--", str(node))
             if not _can_read_write(user, node):
-                print(f"MSA render ACL: {user} still cannot access {node}", file=sys.stderr)
+                _log(f"{user} still cannot open {node}", error=True)
             else:
-                print(f"MSA render ACL: opened {node} as {user}", file=sys.stderr)
+                _log(f"Opened {node} as {user}")
 
 
 def release(user: str, seat: str) -> None:
@@ -159,7 +171,7 @@ def cleanup_all() -> None:
                 try:
                     _restore_file(path)
                 except (OSError, ValueError, subprocess.SubprocessError) as exc:
-                    print(f"MSA render ACL cleanup: {exc}", file=sys.stderr)
+                    _log(f"ACL cleanup: {exc}", error=True)
     except (OSError, ValueError) as exc:
         print(f"MSA render ACL cleanup: {exc}", file=sys.stderr)
 
@@ -179,8 +191,8 @@ def main(args: list[str]) -> int:
             elif os.environ.get("PAM_TYPE") == "close_session":
                 release(user, seat)
         else:
-            print("MSA render ACL: PAM_USER or XDG_SEAT missing", file=sys.stderr)
+            _log("PAM_USER or XDG_SEAT missing", error=True)
         return 0
     except (OSError, KeyError, ValueError, subprocess.SubprocessError) as exc:
-        print(f"MSA render ACL: {exc}", file=sys.stderr)
+        _log(f"ACL operation failed: {exc}", error=True)
         return 1
