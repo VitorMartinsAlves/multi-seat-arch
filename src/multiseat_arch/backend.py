@@ -492,14 +492,19 @@ def _keyboard_layout() -> str:
 
 
 def _start_dlm(dlm: str, seats: list[Seat]) -> None:
-    from .lease_config import write_configs
+    from .lease_config import RUNTIME, write_configs
     from .presentation_profile import snapshot
 
     connectors = [seat.connector for seat in seats]
     snapshot(connectors)
     for card, path in write_configs(connectors).items():
+        # Only Atrium's root-side acquisition can access the private socket
+        # directory. Type=notify waits until the daemon has published every
+        # lease socket before the login manager is started.
         _systemd_run(f"msa-dlm-{card}", [dlm, "--config", str(path), f"/dev/dri/{card}"],
-                     properties=["Restart=on-failure", "RestartSec=1s"])
+                     env={"DLM_RUNTIME_PATH": str(RUNTIME)},
+                     properties=["Type=notify", "NotifyAccess=main", "TimeoutStartSec=12s",
+                                 "Restart=on-failure", "RestartSec=1s"])
 
 
 def _start_seat(config: Config, seat: Seat) -> None:

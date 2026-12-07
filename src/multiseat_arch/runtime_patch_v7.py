@@ -186,9 +186,12 @@ def install(backend: ModuleType) -> None:
         try:
             _wait_for_logind_seats(backend, config)
 
+            from .lease_config import RUNTIME
+
             backend._systemd_run(
                 LOGIN_MANAGER_UNIT,
                 [atrium],
+                env={"DLM_RUNTIME_PATH": str(RUNTIME)},
                 properties=[
                     "Restart=on-failure",
                     "RestartSec=2s",

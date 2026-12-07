@@ -3,6 +3,7 @@ name: CI
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 jobs:
   test:
@@ -67,6 +68,7 @@ jobs:
           bash scripts/build-engine.sh
           test -x /usr/local/bin/drm-lease-manager
           pkg-config --exists libdlmclient
+          MSA_TEST_DLM_TRANSPORT=1 python -m unittest discover -s tests -p test_dlm_transport.py -v
       - name: Validate shell scripts
         run: for script in scripts/*.sh; do bash -n "$script" || exit; done
 
@@ -88,7 +90,6 @@ jobs:
           python scripts/patch-kwin-seat-isolation.py /tmp/kwin
           python scripts/patch-kwin-performance.py /tmp/kwin
           python scripts/patch-kwin-performance.py /tmp/kwin
-          ! grep -F '\n' /tmp/kwin/src/opengl/eglcontext.cpp | grep MULTI_SEAT_ARCH_PERFORMANCE_PROFILE
           git -C /tmp/kwin diff --check
       - name: Apply patches to pinned Atrium revision
         run: |

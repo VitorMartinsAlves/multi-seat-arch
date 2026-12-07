@@ -8,7 +8,7 @@ fi
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-ENGINE_REV=plasma-drm-v3
+ENGINE_REV=plasma-drm-v4
 ENGINE_STAMP=/usr/local/share/multi-seat-arch/engine-version
 
 sudo pacman -S --needed --noconfirm \
@@ -126,7 +126,7 @@ kwin_pkg=$(pacman -Q kwin | awk '{print $2}')
 kwin_ver=$(printf '%s' "$kwin_pkg" | sed -E 's/-[0-9]+(\.[0-9]+)*$//')
 kwin_stamp=/usr/local/share/multi-seat-arch/kwin-plasma-version
 if [[ ! -x /usr/local/bin/kwin-wayland-msa || ! -x /opt/multi-seat-arch/kwin-plasma/usr/bin/kwin_wayland_wrapper ]] || \
-   [[ "$(cat "$kwin_stamp" 2>/dev/null || true)" != "$kwin_ver-private-kms-render-v5" ]]; then
+   [[ "$(cat "$kwin_stamp" 2>/dev/null || true)" != "$kwin_ver-private-kms-render-v6" ]]; then
   bash scripts/build-kwin-plasma.sh
 fi
 
@@ -135,7 +135,7 @@ sudo python -m pip install --break-system-packages --disable-pip-version-check .
 # The current Plasma runtime uses Atrium/PAM and the KDE/SDDM greeter.
 # Install it before regenerating autostart units.
 atrium_stamp=/usr/local/share/multi-seat-arch/atrium-version
-if [[ ! -x /usr/bin/atrium || "$(cat "$atrium_stamp" 2>/dev/null || true)" != "94db43b9e6dc6c109b03d5dd40668c938987a96e-msa-v4" ]]; then
+if [[ ! -x /usr/bin/atrium || "$(cat "$atrium_stamp" 2>/dev/null || true)" != "94db43b9e6dc6c109b03d5dd40668c938987a96e-msa-v5" ]]; then
   bash scripts/build-atrium-login-manager.sh
 fi
 

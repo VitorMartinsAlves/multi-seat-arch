@@ -44,6 +44,7 @@ def patch_tree(root: Path) -> None:
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <time.h>
 
 #include "lib/log.h"
 
@@ -57,13 +58,19 @@ int msa_drm_lease_env(const char *seat_name, char **fd_env, char **name_env) {{
     // The daemon processes the previous greeter disconnect asynchronously.
     // Retry a bounded handoff rather than revoking a live owner or looping.
     struct dlm_lease *lease = NULL;
-    for (int attempt = 0; attempt < 20; ++attempt) {{
+    struct timespec start, now;
+    if (clock_gettime(CLOCK_MONOTONIC, &start) < 0)
+        return -1;
+    do {{
         lease = dlm_get_lease(lease_name);
         if (lease)
             break;
-        if (attempt < 19)
-            usleep(100000);
-    }}
+        if (clock_gettime(CLOCK_MONOTONIC, &now) < 0)
+            break;
+        if (now.tv_sec - start.tv_sec >= 3)
+            break;
+        usleep(100000);
+    }} while (1);
     if (!lease) {{
         log_error("msa_drm_lease_env: dlm_get_lease(%s) failed: %s", lease_name, strerror(errno));
         return -1;

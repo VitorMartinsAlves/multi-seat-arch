@@ -9,13 +9,13 @@ set -euo pipefail
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 WORK=${WORK:-/var/lib/multi-seat-arch/build}
 JOBS=${JOBS:-$(nproc)}
-ENGINE_REV=plasma-drm-v3
+ENGINE_REV=plasma-drm-v4
 DLM_REF=68c48758c46d93c8e83abb2fb1ec168fa13d1a53
 TOML_REF=62ce93ceb713dc49909d0fef1411f9d37bef83f2
 
 export PKG_CONFIG_PATH="/usr/local/lib/pkgconfig:/usr/local/lib64/pkgconfig:${PKG_CONFIG_PATH:-}"
 
-pacman -S --needed --noconfirm git make meson ninja gcc cmake pkgconf patch libdrm python
+pacman -S --needed --noconfirm git make meson ninja gcc cmake pkgconf patch libdrm python systemd-libs
 
 cat >/etc/ld.so.conf.d/multi-seat-arch.conf <<'EOF'
 /usr/local/lib
@@ -132,7 +132,8 @@ echo "libtoml detectada: $(pkg-config --modversion libtoml)"
 # allocation behavior. A new directory avoids an old Gerrit checkout.
 clone_or_checkout https://github.com/AGLExport/drm-lease-manager.git drm-lease-manager-pinned "$DLM_REF"
 python "$SCRIPT_DIR/patch-dlm-ownership.py" "$WORK/drm-lease-manager-pinned"
-build_meson drm-lease-manager-pinned
+python "$SCRIPT_DIR/patch-dlm-transport.py" "$WORK/drm-lease-manager-pinned"
+build_meson drm-lease-manager-pinned -Denable-systemd=true -Denable-docs=false
 ldconfig
 
 bin=/usr/local/bin/drm-lease-manager

@@ -12,9 +12,6 @@ from pathlib import Path
 from . import display_manager_session as base
 from .gpu_access import configure_kwin_gpu
 
-KWIN_FIXED_LEASE_FD = 198
-
-
 def _start_kwin(*, greeter: bool) -> tuple[subprocess.Popen, dict[str, str]]:
     if not Path(base.KWIN).is_file():
         raise RuntimeError("KWin experimental ausente; rode scripts/build-kwin-plasma.sh.")
@@ -42,13 +39,12 @@ def _start_kwin(*, greeter: bool) -> tuple[subprocess.Popen, dict[str, str]]:
     env.pop("KWIN_WAYLAND_NO_XAUTHORITY", None)
     # Atrium already handed us a live DRM lease fd. Do not propagate the
     # textual lease name into KWin as well: keeping both mechanisms enabled can
-    # make KWin try to reacquire the same lease later (notably when XWayland is
-    # brought up), which races/fails on secondary seats. The inherited fixed fd
-    # is the single source of truth for the compositor lifetime.
+    # make KWin try to reacquire the same lease later. The actual inherited
+    # fd is the single source of truth; never overwrite a fixed descriptor.
     env.pop("KWIN_DRM_LEASE", None)
     env.update(
         {
-            "KWIN_DRM_LEASE_FD": str(KWIN_FIXED_LEASE_FD),
+            "KWIN_DRM_LEASE_FD": str(lease_fd),
             "KWIN_DRM_DEVICES": f"/dev/dri/{card}",
             "MSA_GPU_CARD": card,
             "XDG_RUNTIME_DIR": str(runtime),
@@ -76,28 +72,13 @@ def _start_kwin(*, greeter: bool) -> tuple[subprocess.Popen, dict[str, str]]:
     if greeter:
         args.extend(["--no-lockscreen", "--no-global-shortcuts"])
 
-    duplicated = lease_fd != KWIN_FIXED_LEASE_FD
-    if duplicated:
-        os.dup2(lease_fd, KWIN_FIXED_LEASE_FD, inheritable=True)
-    else:
-        os.set_inheritable(KWIN_FIXED_LEASE_FD, True)
+    os.set_inheritable(lease_fd, False)
+    proc = subprocess.Popen(
+        args, env=env, pass_fds=(lease_fd,), start_new_session=True,
+    )
 
     try:
-        proc = subprocess.Popen(
-            args,
-            env=env,
-            pass_fds=(KWIN_FIXED_LEASE_FD,),
-            start_new_session=True,
-        )
-    finally:
-        if duplicated:
-            try:
-                os.close(KWIN_FIXED_LEASE_FD)
-            except OSError:
-                pass
-
-    try:
-        display = base._wait_new_socket(runtime, before, proc)
+        display = _wait_wrapper_socket(runtime, before, proc)
     except BaseException:
         _terminate_group(proc)
         raise
@@ -112,10 +93,11 @@ def _start_kwin(*, greeter: bool) -> tuple[subprocess.Popen, dict[str, str]]:
     if probe:
         try:
             result = subprocess.run([probe], env=client_env, text=True,
-                                    stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                     timeout=15, check=False)
             if result.returncode:
                 raise RuntimeError(f"KWin Wayland probe failed: {result.stderr.strip()}")
+            _verify_output(result.stdout, connector.split("-", 1)[1])
         except BaseException:
             _terminate_group(proc)
             raise
@@ -205,6 +187,55 @@ def _value_after(argv: list[str], option: str) -> str:
     return argv[index + 1]
 
 
+def _kwin_child_args(wrapper_pid: int) -> list[str]:
+    parents = _proc_parent_map()
+    for pid in sorted(parents):
+        if pid == wrapper_pid or not _is_descendant(pid, wrapper_pid, parents):
+            continue
+        try:
+            raw = (Path("/proc") / str(pid) / "cmdline").read_bytes()
+        except OSError:
+            continue
+        argv = [part.decode(errors="ignore") for part in raw.split(b"\\0") if part]
+        if argv and Path(argv[0]).name == "kwin_wayland":
+            return argv
+    return []
+
+
+def _wait_wrapper_socket(runtime: Path, before: dict, proc: subprocess.Popen,
+                         timeout: float = 25.0) -> str:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if proc.poll() is not None:
+            raise RuntimeError(f"KWin wrapper exited: {proc.returncode}")
+        display = _value_after(_kwin_child_args(proc.pid), "--socket")
+        if display and Path(display).name == display and display.startswith("wayland-"):
+            path = runtime / display
+            fp = base._socket_fingerprint(path)
+            if fp is not None and before.get(display) != fp and base._connectable(path):
+                return display
+        time.sleep(0.1)
+    raise RuntimeError("KWin did not publish its own Wayland socket")
+
+
+def _verify_output(output: str, expected: str) -> None:
+    # wayland-info prints wl_output names on recent Wayland versions.
+    # Fail when names are available and the seat is attached to another
+    # output; older versions without names still pass protocol readiness.
+    import re
+    names = []
+    in_output = False
+    for line in output.splitlines():
+        if line.startswith("interface:"):
+            in_output = bool(re.match(r"interface: ['\"]wl_output['\"]", line))
+        elif in_output:
+            match = re.match(r"\s*name:\s*['\"]([^'\"]+)['\"]", line)
+            if match:
+                names.append(match.group(1))
+    if names and set(names) != {expected}:
+        raise RuntimeError(f"KWin output mismatch: expected {expected}, got {names}")
+
+
 def _x11_env_from_kwin_wrapper(wrapper_pid: int, timeout: float = 2.0) -> dict[str, str]:
     """Recover this seat's DISPLAY/XAUTHORITY from wrapper-launched KWin.
 
@@ -215,21 +246,11 @@ def _x11_env_from_kwin_wrapper(wrapper_pid: int, timeout: float = 2.0) -> dict[s
     """
     deadline = time.monotonic() + max(timeout, 0.0)
     while True:
-        parents = _proc_parent_map()
-        for pid in sorted(parents):
-            if pid == wrapper_pid or not _is_descendant(pid, wrapper_pid, parents):
-                continue
-            try:
-                raw = (Path("/proc") / str(pid) / "cmdline").read_bytes()
-            except OSError:
-                continue
-            argv = [part.decode(errors="ignore") for part in raw.split(b"\0") if part]
-            if not argv or Path(argv[0]).name != "kwin_wayland":
-                continue
-            display = _value_after(argv, "--xwayland-display")
-            authority = _value_after(argv, "--xwayland-xauthority")
-            if display and authority:
-                return {"DISPLAY": display, "XAUTHORITY": authority}
+        argv = _kwin_child_args(wrapper_pid)
+        display = _value_after(argv, "--xwayland-display")
+        authority = _value_after(argv, "--xwayland-xauthority")
+        if display and authority:
+            return {"DISPLAY": display, "XAUTHORITY": authority}
         if time.monotonic() >= deadline:
             return {}
         time.sleep(0.05)
