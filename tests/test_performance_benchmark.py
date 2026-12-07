@@ -29,3 +29,24 @@ class BenchmarkTests(unittest.TestCase):
             trace = Path(tmp)/"kwin.csv"
             trace.write_text("target pageflip timestamp,pageflip timestamp\n10000000,10000000\n20000000,20000000\n30000000,520000000\n")
             self.assertEqual(summarize_kwin(trace)["gaps_250ms"],1)
+
+    def test_capture_rejects_duplicate_and_short_logs(self):
+        from multiseat_arch.performance_benchmark import read_benchmark_files
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "capture.csv"
+            p.write_text("fps,frametime,elapsed\n" + "".join(f"100,10,{i*10000000}\n" for i in range(200)))
+            with self.assertRaisesRegex(ValueError, "capture too short"):
+                read_benchmark_files({"solo_a": p})
+            with self.assertRaisesRegex(ValueError, "repeated"):
+                read_benchmark_files({"solo_a": p,"solo_b": p}, min_seconds=1)
+
+    def test_gap_detected_even_if_app_frametime_stale(self):
+        from multiseat_arch.performance_benchmark import read_benchmark_files, attach_capture_evidence
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "capture.csv"
+            p.write_text("fps,frametime,elapsed\n" + "".join(
+                f"100,10,{i*10000000+(500000000 if i >= 200 else 0)}\n" for i in range(500)))
+            _, evidence = read_benchmark_files({"first_b": p}, min_seconds=1)
+            data = {k: [10.0]*200 for k in ("solo_a","solo_b","first_a","first_b","reverse_a","reverse_b")}
+            result = attach_capture_evidence(benchmark(data), evidence)
+            self.assertFalse(result["passes_thresholds"])

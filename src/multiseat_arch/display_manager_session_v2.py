@@ -196,7 +196,7 @@ def _kwin_child_args(wrapper_pid: int) -> list[str]:
             raw = (Path("/proc") / str(pid) / "cmdline").read_bytes()
         except OSError:
             continue
-        argv = [part.decode(errors="ignore") for part in raw.split(b"\\0") if part]
+        argv = [part.decode(errors="ignore") for part in raw.split(b"\0") if part]
         if argv and Path(argv[0]).name == "kwin_wayland":
             return argv
     return []
@@ -229,9 +229,9 @@ def _verify_output(output: str, expected: str) -> None:
         if line.startswith("interface:"):
             in_output = bool(re.match(r"interface: ['\"]wl_output['\"]", line))
         elif in_output:
-            match = re.match(r"\s*name:\s*['\"]([^'\"]+)['\"]", line)
+            match = re.match(r"\s*name:\s*(.+)$", line)
             if match:
-                names.append(match.group(1))
+                names.append(match.group(1).strip().strip("'\""))
     if names and set(names) != {expected}:
         raise RuntimeError(f"KWin output mismatch: expected {expected}, got {names}")
 

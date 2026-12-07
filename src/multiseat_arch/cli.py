@@ -55,6 +55,7 @@ def _build_parser() -> argparse.ArgumentParser:
     bench = sub.add_parser("gpu-benchmark", help="compara seis CSVs MangoHud com log_interval=0")
     for flag in ("solo-a", "solo-b", "first-a", "first-b", "reverse-a", "reverse-b"):
         bench.add_argument("--" + flag, required=True, type=Path)
+    bench.add_argument("--min-seconds", type=float, default=30.0)
     bench.add_argument("--min-fps", type=float, default=30.0)
     bench.add_argument("--min-balance", type=float, default=0.75)
     trace = sub.add_parser("gpu-trace-summary", help="resume CSV de apresentações do KWin")
@@ -250,11 +251,12 @@ def main() -> int:
             return 0
 
         if args.cmd == "gpu-benchmark":
-            from .performance_benchmark import benchmark, mango_frames
+            from .performance_benchmark import benchmark, read_benchmark_files, attach_capture_evidence
 
-            data = {name: mango_frames(getattr(args, name)) for name in
-                    ("solo_a", "solo_b", "first_a", "first_b", "reverse_a", "reverse_b")}
-            result = benchmark(data, args.min_fps, args.min_balance)
+            paths = {name: getattr(args, name) for name in
+                     ("solo_a", "solo_b", "first_a", "first_b", "reverse_a", "reverse_b")}
+            data, evidence = read_benchmark_files(paths, args.min_seconds)
+            result = attach_capture_evidence(benchmark(data, args.min_fps, args.min_balance), evidence)
             print(json.dumps(result, indent=2))
             return 0 if result["passes_thresholds"] else 2
 

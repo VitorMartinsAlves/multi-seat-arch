@@ -4,6 +4,7 @@ from __future__ import annotations
 import csv
 import math
 import statistics
+import hashlib
 from pathlib import Path
 
 
@@ -34,6 +35,68 @@ def mango_frames(path: Path) -> list[float]:
             result.append(value)
     if len(result) < 100:
         raise ValueError(f"{path}: need at least 100 valid frames; use log_interval=0")
+    return result
+
+
+def read_benchmark_files(paths: dict[str, Path], min_seconds: float = 30.0) -> tuple[dict, dict]:
+    """Require six distinct, sufficiently long, plausibly per-frame captures.
+
+    MangoHud elapsed is nanoseconds, frametime milliseconds. Include observed
+    elapsed gaps so a long pause cannot be hidden by a stale frametime value.
+    A stopped/hung capture is not a successful benchmark.
+    """
+    if not math.isfinite(min_seconds) or min_seconds <= 0:
+        raise ValueError("Minimum capture duration must be positive")
+    data = {}
+    evidence = {}
+    hashes = set()
+    for name, path in paths.items():
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        if digest in hashes:
+            raise ValueError(f"{path}: repeated benchmark capture")
+        hashes.add(digest)
+        frames = []
+        stamps = []
+        for row in _rows(path, "frametime"):
+            try:
+                ms, elapsed = float(row["frametime"]), int(row["elapsed"])
+            except (KeyError, ValueError) as exc:
+                raise ValueError(f"{path}: malformed or incomplete per-frame sample") from exc
+            if not math.isfinite(ms) or ms <= 0 or elapsed < 0:
+                raise ValueError(f"{path}: invalid per-frame sample")
+            if stamps and elapsed <= stamps[-1]:
+                raise ValueError(f"{path}: non-increasing elapsed timestamps")
+            stamps.append(elapsed)
+            frames.append(ms)
+        if len(frames) < 100:
+            raise ValueError(f"{path}: insufficient samples")
+        duration = (stamps[-1] - stamps[0]) / 1e9
+        if duration < min_seconds:
+            raise ValueError(f"{path}: capture too short ({duration:.1f}s), possible freeze or early stop")
+        frame_duration = sum(frames[1:]) / 1000
+        if not .75 <= frame_duration / duration <= 1.25:
+            raise ValueError(f"{path}: capture not consistent with per-frame logging; use log_interval=0")
+        gaps = [(b-a)/1e6 for a,b in zip(stamps, stamps[1:])]
+        # Keep elapsed and app frame metrics separate: output a conservative
+        # stall signal without double-counting the gap in average FPS.
+        data[name] = frames
+        evidence[name] = {"duration_seconds": round(duration, 3),
+                          "max_elapsed_gap_ms": round(max(gaps), 3),
+                          "elapsed_stalls_250ms": sum(gap >= 250 for gap in gaps)}
+    durations = [v["duration_seconds"] for v in evidence.values()]
+    if min(durations) / max(durations) < .8:
+        raise ValueError("Capture durations differ by more than 20%; repeat matching scenes")
+    return data, evidence
+
+
+def attach_capture_evidence(result: dict, evidence: dict) -> dict:
+    for name, details in evidence.items():
+        result["runs"][name]["capture"] = details
+        if name.startswith(("first_", "reverse_")) and details["elapsed_stalls_250ms"]:
+            case, seat = name.split("_")
+            result["simultaneous_cases"][case]["issues"].append(
+                f"seat {seat.upper()} logging gap >=250 ms")
+    result["passes_thresholds"] = not any(c["issues"] for c in result["simultaneous_cases"].values())
     return result
 
 

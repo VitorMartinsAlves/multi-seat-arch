@@ -28,4 +28,4 @@ python -m unittest discover -s tests -v
 for script in scripts/*.sh; do bash -n "$script"; done
 ```
 
-See [architecture](docs/plasma-experimental.md), [performance code review](docs/CODE_REVIEW_2026-12-07.md), [second review](docs/CODE_REVIEW_2026-12-07_SECOND_PASS.md), and [attribution](ATTRIBUTION.md). GPL-2.0.
+See [architecture](docs/plasma-experimental.md), [performance code review](docs/CODE_REVIEW_2026-12-07.md), [second review](docs/CODE_REVIEW_2026-12-07_SECOND_PASS.md), [third review](docs/CODE_REVIEW_2026-12-07_THIRD_PASS.md), and [attribution](ATTRIBUTION.md). GPL-2.0.

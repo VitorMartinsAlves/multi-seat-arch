@@ -65,14 +65,25 @@ def gpu_status(pids: list[int] | None = None, seconds: float = 2.0) -> dict:
     import shutil
     import subprocess
     from concurrent.futures import ThreadPoolExecutor
-    from .gpu_diagnostics import process_snapshot, renderer_summary, sample_processes
+    from .gpu_diagnostics import process_snapshot, renderer_summary, sample_processes, own_graphics_processes
 
     seat = os.environ.get("XDG_SEAT", "")
     match = re.fullmatch(r"seat-(card[0-9]+)-[A-Za-z0-9_-]+", seat)
     card = os.environ.get("MSA_GPU_CARD", "") or (match.group(1) if match else "")
     nodes = render_nodes(card) if card else sorted(Path("/dev/dri").glob("renderD*"))
     # Sample the game before running renderer probes, which could perturb it.
-    process_sample = sample_processes(pids, seconds) if pids else None
+    graphics = own_graphics_processes()
+    sample_pids = sorted(set(pids or []) | set(graphics))
+    process_sample = sample_processes(sample_pids, seconds) if sample_pids else None
+    if process_sample:
+        for process in process_sample["processes"]:
+            process["role"] = graphics.get(process["pid"], "game")
+        compositor_sample = {**process_sample, "processes": [p for p in process_sample["processes"]
+                             if p["role"] != "game"]}
+        process_sample = {**process_sample, "processes": [p for p in process_sample["processes"]
+                          if p["role"] == "game"]}
+    else:
+        compositor_sample = None
     access = {}
     for node in nodes:
         try:
@@ -94,6 +105,7 @@ def gpu_status(pids: list[int] | None = None, seconds: float = 2.0) -> dict:
         "render_nodes": access,
         "process": process_snapshot(os.getpid()),
         "game_sample": process_sample,
+        "compositor_sample": compositor_sample,
     }
     probes = [
         ("glxinfo", "glxinfo", ["-B"]),

@@ -15,6 +15,12 @@ class WrapperOutputTests(unittest.TestCase):
             self.assertEqual(session._wait_wrapper_socket(Path("/run/user/1000"), {}, proc), "wayland-3")
             connect.assert_called_once_with(Path("/run/user/1000/wayland-3"))
 
+    def test_actual_proc_cmdline_is_nul_separated(self):
+        with (patch.object(session, "_proc_parent_map", return_value={43: 42}),
+              patch.object(Path, "read_bytes",
+                           return_value=b"/usr/bin/kwin_wayland\x00--socket\x00wayland-3\x00")):
+            self.assertEqual(session._kwin_child_args(42)[-1], "wayland-3")
+
     def test_wrong_monitor_refused(self):
         data = "interface: 'wl_output', version: 4, name: 9\n\tname: 'DP-1'\n"
         session._verify_output(data, "DP-1")

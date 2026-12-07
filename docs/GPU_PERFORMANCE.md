@@ -120,3 +120,20 @@ no >=250 ms frame freeze, and bounded p99 frametime regression. Adjust FPS and
 balance thresholds to the game/hardware via --min-fps and --min-balance.
 The synthetic regression case 200 vs 15 FPS is deliberately rejected.
 No benchmark is run automatically by CI on physical GPUs.
+
+## Third review: lease readiness and trustworthy captures
+
+The root-owned DLM socket directory is private to Atrium and the daemon.
+The service now uses systemd READY notification before launching the login
+manager. A lease request has bounded socket waits, safe handling of closed
+peers, and a bounded retry deadline. The launcher identifies the KWin child
+and its exact socket instead of accepting an unrelated new Wayland socket.
+It rejects a different reported physical output when the protocol exposes names.
+
+`gpu-status` now samples KWin and Xwayland alongside game processes, allowing
+comparison of compositor contention even when no game PID is supplied.
+`gpu-benchmark` rejects duplicate CSVs, malformed data, inconsistent per-frame
+sampling and captures shorter than 30 seconds by default (`--min-seconds`).
+It also flags elapsed gaps of 250 ms or more. A passing report still cannot
+certify the game was played in identical scenes or that the files were captured
+simultaneously; record those conditions manually.

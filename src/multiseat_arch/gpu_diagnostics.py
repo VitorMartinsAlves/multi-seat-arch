@@ -74,6 +74,29 @@ def _cgroup_details(text: str) -> list[dict]:
     return result
 
 
+def own_graphics_processes(proc: Path = Path("/proc")) -> dict[int, str]:
+    """Find graphics processes of the current UID and seat, never other users."""
+    names = {"kwin_wayland": "compositor", "Xwayland": "xwayland"}
+    result = {}
+    for path in proc.iterdir():
+        if not path.name.isdigit():
+            continue
+        try:
+            if path.stat().st_uid != os.getuid():
+                continue
+            name = read_text(path / "comm")
+            if name not in names:
+                continue
+            env = (path / "environ").read_bytes().split(b"\0")
+            seat = os.environ.get("XDG_SEAT", "")
+            if seat and f"XDG_SEAT={seat}".encode() not in env:
+                continue
+            result[int(path.name)] = names[name]
+        except OSError:
+            continue
+    return result
+
+
 def process_snapshot(pid: int) -> dict:
     if pid <= 0:
         raise ValueError("PID must be positive")
@@ -207,5 +230,7 @@ def compare_reports(a: dict, b: dict) -> dict:
             warnings.append("Sampled game process nice levels differ")
     return {"seat_a": {"seat": a.get("seat"), "renderer": ra, "games": sa},
             "seat_b": {"seat": b.get("seat"), "renderer": rb, "games": sb},
+            "compositor_a": a.get("compositor_sample"),
+            "compositor_b": b.get("compositor_sample"),
             "warnings": warnings,
             "fps_balance": "not measured; compare in-game frame times and FPS"}
