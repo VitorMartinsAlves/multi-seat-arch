@@ -178,6 +178,11 @@ def install(backend: ModuleType) -> None:
             "MOZ_ENABLE_WAYLAND": "1",
         }
 
+        from .gpu_access import render_nodes
+
+        nodes = render_nodes(card)
+        if nodes:
+            env["KWIN_RENDER_NODES"] = ":".join(map(str, nodes))
         unit = f"msa-seat-{seat.name}"
         properties = _seat_service_properties() + ["CPUWeight=100", "IOWeight=100"]
         graphics_groups = _graphics_supplementary_groups()
@@ -208,6 +213,7 @@ def install(backend: ModuleType) -> None:
         session_env = dict(env)
         session_env.pop("KWIN_DRM_LEASE", None)
         session_env.pop("KWIN_DRM_DEVICES", None)
+        session_env.pop("KWIN_RENDER_NODES", None)
         session_env["WAYLAND_DISPLAY"] = wayland_display
         session_env["MSA_WAYLAND_DISPLAY"] = wayland_display
 

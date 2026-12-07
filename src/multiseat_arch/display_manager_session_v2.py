@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import stat
 import shutil
 import subprocess
 import sys
@@ -8,6 +9,7 @@ import time
 from pathlib import Path
 
 from . import display_manager_session as base
+from .gpu_access import configure_kwin_gpu
 
 KWIN_FIXED_LEASE_FD = 198
 
@@ -19,13 +21,24 @@ def _start_kwin(*, greeter: bool) -> tuple[subprocess.Popen, dict[str, str]]:
     connector = base._connector_from_seat()
     lease_fd = base._lease_fd()
     card = connector.split("-", 1)[0]
-    runtime = base._runtime_dir()
+    # Greeters share a uid and need private runtime sockets. Authenticated
+    # users have unique uids: use the normal user runtime so KWin wrapper,
+    # D-Bus activation and Steam all agree about relative Wayland sockets.
+    runtime = base._runtime_dir() if greeter else Path(f"/run/user/{os.getuid()}")
+    if not runtime.is_dir():
+        raise RuntimeError(f"Runtime directory unavailable: {runtime}")
+    lease_stat = os.fstat(lease_fd)
+    card_stat = Path(f"/dev/dri/{card}").stat()
+    if not stat.S_ISCHR(lease_stat.st_mode) or lease_stat.st_rdev != card_stat.st_rdev:
+        raise RuntimeError(f"DRM lease fd does not match {card}")
     before = base._snapshot(runtime)
 
     env = os.environ.copy()
     env.pop("WAYLAND_DISPLAY", None)
     env.pop("DISPLAY", None)
     env.pop("XAUTHORITY", None)
+    env.pop("WAYLAND_SOCKET", None)
+    env.pop("KWIN_WAYLAND_NO_XAUTHORITY", None)
     # Atrium already handed us a live DRM lease fd. Do not propagate the
     # textual lease name into KWin as well: keeping both mechanisms enabled can
     # make KWin try to reacquire the same lease later (notably when XWayland is
@@ -43,6 +56,9 @@ def _start_kwin(*, greeter: bool) -> tuple[subprocess.Popen, dict[str, str]]:
             "MOZ_ENABLE_WAYLAND": "1",
         }
     )
+    configure_kwin_gpu(env, card)
+    if not greeter:
+        env["DBUS_SESSION_BUS_ADDRESS"] = f"unix:path={runtime}/bus"
     if greeter:
         env["XDG_CURRENT_DESKTOP"] = "KDE"
         env["XDG_SESSION_DESKTOP"] = "KDE"
@@ -70,8 +86,14 @@ def _start_kwin(*, greeter: bool) -> tuple[subprocess.Popen, dict[str, str]]:
             except OSError:
                 pass
 
-    display = base._wait_new_socket(runtime, before, proc)
+    try:
+        display = base._wait_new_socket(runtime, before, proc)
+    except BaseException:
+        base._terminate(proc)
+        raise
     client_env = env.copy()
+    for key in ("KWIN_DRM_LEASE_FD", "KWIN_DRM_LEASE", "KWIN_DRM_DEVICES", "KWIN_RENDER_NODES"):
+        client_env.pop(key, None)
     client_env["WAYLAND_DISPLAY"] = display
     return proc, client_env
 
@@ -139,13 +161,8 @@ def _x11_env_from_kwin_wrapper(wrapper_pid: int, timeout: float = 2.0) -> dict[s
                 continue
             display = _value_after(argv, "--xwayland-display")
             authority = _value_after(argv, "--xwayland-xauthority")
-            result: dict[str, str] = {}
-            if display:
-                result["DISPLAY"] = display
-            if authority:
-                result["XAUTHORITY"] = authority
-            if result:
-                return result
+            if display and authority:
+                return {"DISPLAY": display, "XAUTHORITY": authority}
         if time.monotonic() >= deadline:
             return {}
         time.sleep(0.05)
@@ -209,8 +226,15 @@ def plasma_main() -> int:
         env.update(_x11_env_from_kwin_wrapper(kwin.pid, timeout=2.0))
 
         _restore_user_runtime(env)
+        env["MSA_WAYLAND_DISPLAY"] = env["WAYLAND_DISPLAY"]
         session = subprocess.Popen([helper], env=env)
-        return session.wait()
+        while True:
+            code = session.poll()
+            if code is not None:
+                return code
+            if kwin.poll() is not None:
+                raise RuntimeError("KWin encerrou antes da sessão Plasma.")
+            time.sleep(0.2)
     except Exception as exc:
         print(f"multi-seat-arch Plasma login session: {exc}", file=sys.stderr)
         return 1

@@ -29,3 +29,12 @@ class GPUAccessTests(unittest.TestCase):
     @patch("multiseat_arch.gpu_access.render_nodes", return_value=[Path("/dev/dri/renderD128")])
     def test_denied_is_not_reported_as_accelerated(self, nodes, open_fd):
         self.assertFalse(report_render_access("card0"))
+
+    @patch("multiseat_arch.gpu_access.report_render_access", return_value=True)
+    @patch("multiseat_arch.gpu_access.render_nodes", return_value=[Path("/dev/dri/renderD129")])
+    def test_kwin_uses_its_render_node_not_inherited_gpu(self, nodes, report):
+        from multiseat_arch.gpu_access import configure_kwin_gpu
+        env = {"KWIN_RENDER_NODES": "/dev/dri/renderD128"}
+        configure_kwin_gpu(env, "card1")
+        self.assertEqual(env["KWIN_RENDER_NODES"], "/dev/dri/renderD129")
+        report.assert_called_once_with("card1")

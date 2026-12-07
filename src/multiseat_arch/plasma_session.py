@@ -33,6 +33,12 @@ def _import_matching_xwayland_environment(timeout: float = 0.0) -> None:
     )
     if not expected_wayland:
         return
+    # The launcher has already recovered the seat-local pair. Never
+    # overwrite it with potentially stale systemd activation variables.
+    if os.environ.get("DISPLAY") and os.environ.get("XAUTHORITY"):
+        return
+    os.environ.pop("DISPLAY", None)
+    os.environ.pop("XAUTHORITY", None)
 
     deadline = time.monotonic() + max(timeout, 0.0)
     while True:
@@ -46,10 +52,10 @@ def _import_matching_xwayland_environment(timeout: float = 0.0) -> None:
                 if key in {"WAYLAND_DISPLAY", "DISPLAY", "XAUTHORITY"} and value:
                     values[key] = value
 
-            if values.get("WAYLAND_DISPLAY") == expected_wayland:
-                for key in ("DISPLAY", "XAUTHORITY"):
-                    if values.get(key):
-                        os.environ[key] = values[key]
+            if (values.get("WAYLAND_DISPLAY") == expected_wayland
+                    and values.get("DISPLAY") and values.get("XAUTHORITY")):
+                os.environ["DISPLAY"] = values["DISPLAY"]
+                os.environ["XAUTHORITY"] = values["XAUTHORITY"]
                 return
 
         if time.monotonic() >= deadline:
@@ -68,6 +74,7 @@ def _sync_activation_environment() -> None:
         "XDG_SESSION_DESKTOP",
         "XDG_SESSION_TYPE",
         "XDG_SEAT",
+        "MSA_GPU_CARD",
         "XDG_DATA_DIRS",
         "XDG_CONFIG_DIRS",
         "XDG_MENU_PREFIX",
@@ -76,10 +83,16 @@ def _sync_activation_environment() -> None:
         "QT_QPA_PLATFORM",
     ]
     available = [name for name in names if os.environ.get(name)]
-    if shutil.which("dbus-update-activation-environment") and available:
-        _run(["dbus-update-activation-environment", "--systemd", *available])
-    if shutil.which("systemctl") and available:
-        _run(["systemctl", "--user", "import-environment", *available])
+    absent_x11 = [name for name in ("DISPLAY", "XAUTHORITY") if not os.environ.get(name)]
+    if shutil.which("dbus-update-activation-environment"):
+        # D-Bus activation has no unset API; explicitly replace stale values.
+        _run(["dbus-update-activation-environment", "--systemd", *available,
+              *(name + "=" for name in absent_x11)])
+    if shutil.which("systemctl"):
+        if available:
+            _run(["systemctl", "--user", "import-environment", *available])
+        if absent_x11:
+            _run(["systemctl", "--user", "unset-environment", *absent_x11])
 
 
 def _prepare_plasma_xdg_environment() -> None:
@@ -176,7 +189,7 @@ def _start_powerdevil(children: list[subprocess.Popen]) -> None:
 def _wayland_socket_ready() -> bool:
     runtime = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
     display = os.environ.get("WAYLAND_DISPLAY", "")
-    return bool(display and (runtime / display).exists())
+    return bool(display and (runtime / display).is_socket())
 
 
 def main() -> int:
@@ -203,10 +216,9 @@ def main() -> int:
 
     report_render_access(os.environ.get("MSA_GPU_CARD", ""))
     _prepare_plasma_xdg_environment()
-    _refresh_application_database()
-
     _import_matching_xwayland_environment(timeout=0.0)
     _sync_activation_environment()
+    _refresh_application_database()
     from .session_health import _write_session_health
 
     _write_session_health()
@@ -231,19 +243,16 @@ def main() -> int:
         if proc is not None:
             children.append(proc)
 
-    if not any(
-        Path(proc.args[0]).name == "plasmashell"
-        for proc in children
-        if isinstance(proc.args, list)
-    ):
-        return 2
+    try:
+        plasma = next((proc for proc in children
+                       if isinstance(proc.args, list)
+                       and Path(proc.args[0]).name == "plasmashell"), None)
+        return plasma.wait() if plasma is not None else 2
+    finally:
+        from .display_manager_session import _terminate
 
-    plasma = next(
-        proc
-        for proc in children
-        if isinstance(proc.args, list) and Path(proc.args[0]).name == "plasmashell"
-    )
-    return plasma.wait()
+        for proc in reversed(children):
+            _terminate(proc)
 
 
 if __name__ == "__main__":

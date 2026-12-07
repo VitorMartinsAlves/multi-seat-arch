@@ -15,8 +15,28 @@ def render_nodes(card: str, sys_root: Path = Path("/sys/class/drm"),
         gpu = (sys_root / card / "device").resolve(strict=True)
     except OSError:
         return []
-    return sorted(dev_root / node.name for node in sys_root.glob("renderD*")
-                  if (node / "device").resolve() == gpu)
+    result = []
+    for node in sys_root.glob("renderD*"):
+        if not re.fullmatch(r"renderD[0-9]+", node.name):
+            continue
+        try:
+            if (node / "device").resolve(strict=True) == gpu:
+                result.append(dev_root / node.name)
+        except OSError:
+            continue
+    return sorted(result)
+
+
+def configure_kwin_gpu(env: dict[str, str], card: str) -> None:
+    """Select the render node of the leased card, not arbitrary seat0 GPUs."""
+    env.pop("KWIN_RENDER_NODES", None)
+    nodes = render_nodes(card)
+    if nodes:
+        # KWin >= 6.7.4 honors this; older supported builds discover by DRM id.
+        env["KWIN_RENDER_NODES"] = ":".join(map(str, nodes))
+    if not report_render_access(card):
+        print(f"MSA GPU: KWin startup without verified render access for {card}",
+              file=sys.stderr)
 
 
 def report_render_access(card: str) -> bool:

@@ -41,12 +41,14 @@ def _can_read_write(user: str, node: Path) -> bool:
     # Test as the actual account, including its normal supplementary groups.
     account = pwd.getpwnam(user)
     groups = os.getgrouplist(user, account.pw_gid)
-    return all(subprocess.run(
-        ["/usr/bin/test", flag, str(node)], user=account.pw_uid,
+    return subprocess.run(
+        ["/usr/bin/python", "-I", "-c",
+         "import os,sys; fd=os.open(sys.argv[1],os.O_RDWR|os.O_CLOEXEC); os.close(fd)",
+         str(node)], user=account.pw_uid,
         group=account.pw_gid, extra_groups=groups,
         env={"PATH": "/usr/bin", "LC_ALL": "C"},
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5,
-        check=False).returncode == 0 for flag in ("-r", "-w"))
+        check=False).returncode == 0
 
 
 def _identity(node: Path) -> list[int]:
@@ -114,9 +116,9 @@ def grant(user: str, seat: str) -> None:
     uid = account.pw_uid
     with _lock():
         path = STATE / f"{seat}-{uid}.json"
-        if path.exists():
-            _restore_file(path)
-        records = []
+        records = json.loads(path.read_text()) if path.exists() else []
+        # An already-open PAM session may invoke the hook again. Don't revoke
+        # the existing ACL while its compositor and games are running.
         for node in render_nodes(match.group(1)):
             identity = _identity(node)
             if _can_read_write(user, node):
@@ -134,6 +136,8 @@ def grant(user: str, seat: str) -> None:
             _command("/usr/bin/setfacl", "-n", "-m", f"u:{uid}:rw", "--", str(node))
             if not _can_read_write(user, node):
                 print(f"MSA render ACL: {user} still cannot access {node}", file=sys.stderr)
+            else:
+                print(f"MSA render ACL: opened {node} as {user}", file=sys.stderr)
 
 
 def release(user: str, seat: str) -> None:
@@ -174,6 +178,8 @@ def main(args: list[str]) -> int:
                 grant(user, seat)
             elif os.environ.get("PAM_TYPE") == "close_session":
                 release(user, seat)
+        else:
+            print("MSA render ACL: PAM_USER or XDG_SEAT missing", file=sys.stderr)
         return 0
     except (OSError, KeyError, ValueError, subprocess.SubprocessError) as exc:
         print(f"MSA render ACL: {exc}", file=sys.stderr)

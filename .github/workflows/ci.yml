@@ -59,3 +59,29 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Validate shell scripts
         run: for script in scripts/*.sh; do bash -n "$script" || exit; done
+
+  upstream-patches:
+    name: Validate real upstream source patches
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        kwin: ["v6.7.5", "v6.8.2"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply patches to real KWin release
+        run: |
+          git clone --depth 1 --branch ${{ matrix.kwin }} https://github.com/KDE/kwin.git /tmp/kwin
+          python scripts/patch-kwin-drm-lease.py /tmp/kwin
+          python scripts/patch-kwin-seat-isolation.py /tmp/kwin
+          python scripts/patch-kwin-drm-lease.py /tmp/kwin
+          python scripts/patch-kwin-seat-isolation.py /tmp/kwin
+          git -C /tmp/kwin diff --check
+      - name: Apply patches to pinned Atrium revision
+        run: |
+          git init /tmp/atrium
+          git -C /tmp/atrium remote add origin https://github.com/kavau/atrium.git
+          git -C /tmp/atrium fetch --depth 1 origin 94db43b9e6dc6c109b03d5dd40668c938987a96e
+          git -C /tmp/atrium checkout --detach FETCH_HEAD
+          python scripts/patch-atrium-drm-lease.py /tmp/atrium
+          git -C /tmp/atrium diff --check

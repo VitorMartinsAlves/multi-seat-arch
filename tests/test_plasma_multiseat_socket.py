@@ -26,7 +26,9 @@ class PlasmaMultiseatSocketTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             runtime = Path(tmp)
             socket_path = runtime / "wayland-msa-seat-b"
-            socket_path.touch()
+            server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            self.addCleanup(server.close)
+            server.bind(str(socket_path))
             env = {
                 "XDG_RUNTIME_DIR": str(runtime),
                 "WAYLAND_DISPLAY": "stale-wayland-0",

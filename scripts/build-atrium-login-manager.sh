@@ -68,7 +68,7 @@ if [[ -f /etc/multi-seat-arch/dynamic-login ]]; then
 fi
 
 sudo install -d /usr/local/share/multi-seat-arch
-printf '%s\n' "$ATRIUM_REF-msa-v2" | sudo tee /usr/local/share/multi-seat-arch/atrium-version >/dev/null
+printf '%s\n' "$ATRIUM_REF-msa-v3" | sudo tee /usr/local/share/multi-seat-arch/atrium-version >/dev/null
 
 echo "Atrium multiseat patchado instalado."
 echo "Daemon: /usr/bin/atrium"
