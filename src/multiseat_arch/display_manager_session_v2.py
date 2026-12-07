@@ -187,7 +187,7 @@ def _value_after(argv: list[str], option: str) -> str:
     return argv[index + 1]
 
 
-def _kwin_child_args(wrapper_pid: int) -> list[str]:
+def _kwin_child(wrapper_pid: int) -> tuple[int, list[str]] | None:
     parents = _proc_parent_map()
     for pid in sorted(parents):
         if pid == wrapper_pid or not _is_descendant(pid, wrapper_pid, parents):
@@ -198,8 +198,13 @@ def _kwin_child_args(wrapper_pid: int) -> list[str]:
             continue
         argv = [part.decode(errors="ignore") for part in raw.split(b"\0") if part]
         if argv and Path(argv[0]).name == "kwin_wayland":
-            return argv
-    return []
+            return pid, argv
+    return None
+
+
+def _kwin_child_args(wrapper_pid: int) -> list[str]:
+    child = _kwin_child(wrapper_pid)
+    return child[1] if child else []
 
 
 def _wait_wrapper_socket(runtime: Path, before: dict, proc: subprocess.Popen,
@@ -224,14 +229,18 @@ def _verify_output(output: str, expected: str) -> None:
     # output; older versions without names still pass protocol readiness.
     import re
     names = []
+    outputs = 0
     in_output = False
     for line in output.splitlines():
         if line.startswith("interface:"):
             in_output = bool(re.match(r"interface: ['\"]wl_output['\"]", line))
+            outputs += int(in_output)
         elif in_output:
             match = re.match(r"\s*name:\s*(.+)$", line)
             if match:
                 names.append(match.group(1).strip().strip("'\""))
+    if not outputs:
+        raise RuntimeError(f"KWin has no physical output for {expected}")
     if names and set(names) != {expected}:
         raise RuntimeError(f"KWin output mismatch: expected {expected}, got {names}")
 
@@ -294,6 +303,17 @@ def plasma_main() -> int:
     session: subprocess.Popen | None = None
     try:
         kwin, env = _start_kwin(greeter=False)
+        from .graphics_health import process_identity, require_same_process, verify_renderer
+
+        child = _kwin_child(kwin.pid)
+        identity = process_identity(child[0]) if child else None
+        if identity is None:
+            raise RuntimeError("KWin real process not found after Wayland readiness")
+        evidence = verify_renderer(identity[0], env)
+        require_same_process(identity)
+        if evidence["hardware"] is False:
+            raise RuntimeError(f"MSA GPU: {evidence['reason']}: {evidence.get('renderer')}; refusing degraded login")
+        print(f"MSA GPU: compositor renderer={evidence}", file=sys.stderr)
         helper = shutil.which("multi-seat-arch-plasma-session")
         if not helper:
             raise RuntimeError("multi-seat-arch-plasma-session não encontrado.")
@@ -323,7 +343,10 @@ def plasma_main() -> int:
                 return code
             if kwin.poll() is not None:
                 raise RuntimeError("KWin encerrou antes da sessão Plasma.")
-            time.sleep(0.2)
+            # The wrapper can remain alive and restart its child; old games
+            # cannot reconnect to a replacement Wayland compositor.
+            require_same_process(identity)
+            time.sleep(0.5)
     except Exception as exc:
         print(f"multi-seat-arch Plasma login session: {exc}", file=sys.stderr)
         return 1

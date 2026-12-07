@@ -101,13 +101,45 @@ jobs:
           test -x /tmp/atrium-build/build/atrium-start-session
           test -x /tmp/atrium-build/build/atrium-gtk-greeter
 
+  kwin-native:
+    name: Compile KWin against current Arch packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    container:
+      image: archlinux:base-devel
+    env:
+      PKG_CONFIG_PATH: /usr/local/lib/pkgconfig:/usr/local/lib64/pkgconfig
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install distribution runtime and build dependencies
+        run: |
+          pacman -Syu --noconfirm git python kwin plasma-workspace cmake ninja extra-cmake-modules kdoctools krunner plasma-wayland-protocols vulkan-headers wayland-protocols xorg-xwayland
+          bash scripts/build-engine.sh
+      - name: Fetch exact installed KWin release
+        run: |
+          version=$(pacman -Q kwin | awk '{print $2}' | sed -E 's/^[0-9]+://; s/-[0-9]+(\.[0-9]+)*$//')
+          git clone --depth 1 --branch "v$version" https://github.com/KDE/kwin.git /tmp/kwin-native
+          python scripts/patch-kwin-drm-lease.py /tmp/kwin-native
+          python scripts/patch-kwin-seat-isolation.py /tmp/kwin-native
+          python scripts/patch-kwin-performance.py /tmp/kwin-native
+      - name: Compile patched KWin and wrapper
+        run: |
+          cmake -S /tmp/kwin-native -B /tmp/kwin-native/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DBUILD_TESTING=OFF -DKWIN_BUILD_TESTING=OFF
+          cmake --build /tmp/kwin-native/build -j2
+          DESTDIR=/tmp/kwin-stage cmake --install /tmp/kwin-native/build
+          test -x /tmp/kwin-stage/usr/bin/kwin_wayland
+          test -x /tmp/kwin-stage/usr/bin/kwin_wayland_wrapper
+          LD_LIBRARY_PATH=/tmp/kwin-stage/usr/lib ldd /tmp/kwin-stage/usr/bin/kwin_wayland > /tmp/kwin-ldd
+          cat /tmp/kwin-ldd
+          if grep -q 'not found' /tmp/kwin-ldd; then exit 1; fi
+
   upstream-patches:
     name: Validate real upstream source patches
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        kwin: ["v6.7.5", "v6.8.2"]
+        kwin: ["v6.7.5", "v6.8.2", "v6.8.4"]
     steps:
       - uses: actions/checkout@v4
       - name: Apply patches to real KWin release
