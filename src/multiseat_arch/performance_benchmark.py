@@ -120,8 +120,10 @@ def summary(frames: list[float]) -> dict:
     }
 
 
-def benchmark(data: dict[str, list[float]], min_fps=30.0, min_balance=0.75) -> dict:
-    if not math.isfinite(min_fps) or min_fps <= 0 or not 0 < min_balance <= 1:
+def benchmark(data: dict[str, list[float]], min_fps=30.0, min_balance=0.75,
+              min_solo_fraction=0.4) -> dict:
+    if (not math.isfinite(min_fps) or min_fps <= 0 or not 0 < min_balance <= 1
+            or not 0 < min_solo_fraction <= 1):
         raise ValueError("Invalid benchmark thresholds")
     stats = {key: summary(frames) for key, frames in data.items()}
     cases = {}
@@ -134,7 +136,10 @@ def benchmark(data: dict[str, list[float]], min_fps=30.0, min_balance=0.75) -> d
         issues = []
         if balance < min_balance:
             issues.append("unbalanced simultaneous/solo performance")
-        for label, s, baseline in (("A", a, stats["solo_a"]), ("B", b, stats["solo_b"])):
+        for label, s, baseline, fraction in (("A", a, stats["solo_a"], ra),
+                                               ("B", b, stats["solo_b"], rb)):
+            if fraction < min_solo_fraction:
+                issues.append(f"seat {label} lost too much of its solo performance")
             if s["mean_fps"] < min_fps:
                 issues.append(f"seat {label} below minimum mean FPS")
             if s["p99_ms"] > max(50, baseline["p99_ms"] * 2):
@@ -144,7 +149,8 @@ def benchmark(data: dict[str, list[float]], min_fps=30.0, min_balance=0.75) -> d
         cases[name] = {"solo_fraction_a": round(ra, 3), "solo_fraction_b": round(rb, 3),
                        "normalized_balance": round(balance, 3), "issues": issues}
     return {"passes_thresholds": not any(c["issues"] for c in cases.values()),
-            "thresholds": {"minimum_fps": min_fps, "minimum_normalized_balance": min_balance},
+            "thresholds": {"minimum_fps": min_fps, "minimum_normalized_balance": min_balance,
+                           "minimum_solo_fraction": min_solo_fraction},
             "runs": stats, "simultaneous_cases": cases,
             "note": "Valid only for per-frame logs with equivalent steady-state scenes; repeat each case."}
 

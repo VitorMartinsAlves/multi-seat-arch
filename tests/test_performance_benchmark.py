@@ -50,3 +50,12 @@ class BenchmarkTests(unittest.TestCase):
             data = {k: [10.0]*200 for k in ("solo_a","solo_b","first_a","first_b","reverse_a","reverse_b")}
             result = attach_capture_evidence(benchmark(data), evidence)
             self.assertFalse(result["passes_thresholds"])
+
+    def test_equal_but_unacceptable_slowdown_is_not_success(self):
+        data = {"solo_a": [5.0]*200, "solo_b": [5.0]*200,
+                "first_a": [25.0]*200, "first_b": [25.0]*200,
+                "reverse_a": [25.0]*200, "reverse_b": [25.0]*200}
+        result = benchmark(data)
+        self.assertFalse(result["passes_thresholds"])
+        self.assertEqual(result["simultaneous_cases"]["first"]["normalized_balance"], 1)
+        self.assertTrue(benchmark(data, min_solo_fraction=.15)["passes_thresholds"])
