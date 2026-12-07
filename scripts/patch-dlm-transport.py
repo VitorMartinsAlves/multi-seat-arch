@@ -52,8 +52,10 @@ def patch_tree(root):
 		if (request < 0 && (ev.events & (POLLHUP | POLLERR)))
 			request = LS_REQ_CLIENT_DISCONNECT;""")
     main = root / "drm-lease-manager/main.c"
-    replace(main, '"-k, --keep-on-crash \\tDon\'t close lease on client crash\\n",',
-            '"-k, --keep-on-crash \\tDon\'t close lease on client crash\\n"')
+    replace(main, '"-k, --keep-on-crash \\tDon\'t close lease on client crash\\n",\n'
+                  '\t    "-u, --enable-universal-plane',
+            '"-k, --keep-on-crash \\tDon\'t close lease on client crash\\n"\n'
+            '\t    "-u, --enable-universal-plane')
     replace(main, 'const char *opts = "vtkhcu:";', 'const char *opts = "vtkhc:u:";')
 
 

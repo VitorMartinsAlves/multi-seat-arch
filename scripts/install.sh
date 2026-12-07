@@ -8,7 +8,7 @@ fi
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-ENGINE_REV=plasma-drm-v4
+ENGINE_REV=plasma-drm-v5
 ENGINE_STAMP=/usr/local/share/multi-seat-arch/engine-version
 
 sudo pacman -S --needed --noconfirm \

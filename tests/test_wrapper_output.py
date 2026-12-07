@@ -26,3 +26,7 @@ class WrapperOutputTests(unittest.TestCase):
         session._verify_output(data, "DP-1")
         with self.assertRaises(RuntimeError):
             session._verify_output(data, "HDMI-A-1")
+
+    def test_no_output_is_rejected(self):
+        with self.assertRaises(RuntimeError):
+            session._verify_output("interface: 'wl_compositor', version: 6, name: 1\n", "DP-1")

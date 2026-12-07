@@ -9,7 +9,7 @@ set -euo pipefail
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 WORK=${WORK:-/var/lib/multi-seat-arch/build}
 JOBS=${JOBS:-$(nproc)}
-ENGINE_REV=plasma-drm-v4
+ENGINE_REV=plasma-drm-v5
 DLM_REF=68c48758c46d93c8e83abb2fb1ec168fa13d1a53
 TOML_REF=62ce93ceb713dc49909d0fef1411f9d37bef83f2
 

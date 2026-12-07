@@ -164,15 +164,16 @@ def renderer_summary(report: dict) -> dict:
     renderer = re.search(r"^OpenGL renderer string:\s*(.+)$", text, re.MULTILINE)
     direct = re.search(r"^direct rendering:\s*(.+)$", text, re.MULTILINE)
     kwin = report.get("kwin", {}).get("output", "")
-    kwin_renderer = re.search(r"^OpenGL renderer string:\s*(.+)$", kwin, re.MULTILINE)
+    from .graphics_health import compositor_renderer
+    kwin_health = compositor_renderer(kwin)
     software = re.compile(r"llvmpipe|lavapipe|softpipe|swrast|software rasterizer", re.I)
     gl = renderer.group(1).strip() if renderer else ""
-    compositor = kwin_renderer.group(1).strip() if kwin_renderer else ""
+    compositor = kwin_health["renderer"]
     return {"glx_renderer": gl or None,
             "glx_direct": direct.group(1).strip() if direct else None,
             "glx_software": bool(software.search(gl)) if gl else None,
             "kwin_renderer": compositor or None,
-            "kwin_software": bool(software.search(compositor)) if compositor else None}
+            "kwin_software": (not kwin_health["hardware"]) if kwin_health["hardware"] is not None else None}
 
 
 def compare_reports(a: dict, b: dict) -> dict:
