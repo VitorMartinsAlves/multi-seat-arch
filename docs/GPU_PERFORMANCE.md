@@ -68,3 +68,55 @@ refresh rate and mode. The kernel does not guarantee 50/50 GPU time, and two
 separate compositors are not equivalent to two games in one desktop session.
 
 No physical GPU benchmark is performed by the CI.
+
+## Presentation compatibility and frame pacing
+
+The default profile `auto` chooses compositing (no direct scanout) on cards
+with multiple enabled seats and native KWin behavior on single-seat cards.
+This is a deliberately reversible compatibility choice: direct scanout can
+reduce copying and latency, but can also trigger driver-specific frame-pacing
+problems. KDE bug 528669 describes lower FPS with direct scanout on Intel
+hardware; that is not proof of this project's root cause.
+
+```bash
+sudo multi-seat-arch gpu-profile auto
+sudo multi-seat-arch gpu-profile native
+sudo multi-seat-arch gpu-profile composited
+sudo multi-seat-arch gpu-profile normal-priority
+```
+
+Choose one profile and fully restore/reactivate multiseat before testing both
+seats. A snapshot is taken on activation; existing compositors are not changed.
+Normal-priority is an experiment that also suppresses elevated EGL context
+priority requests, not a guaranteed improvement. Normal desktop KWin is untouched.
+No mode sets a game FPS limit.
+
+To capture KWin presentation timing, select a profile with `--trace`, restore
+and reactivate, reproduce the stutter and log out to flush the files:
+
+```bash
+sudo multi-seat-arch gpu-profile auto --trace
+# Files: ~/.local/state/multi-seat-arch/kwin-traces/<seat-login>/*.csv
+multi-seat-arch gpu-trace-summary "/path/to/kwin perf statistics DP-1.csv"
+sudo multi-seat-arch gpu-profile auto
+```
+
+Tracing grows files with every output presentation; use briefly. Idle output
+gaps are normal, so analyze the active gameplay interval. KWin presentation
+statistics are not in-game FPS.
+
+For game acceptance use MangoHud `log_interval=0`, steady-state matching scenes
+and comparable capture lengths, without FPS caps. Name the CSVs according to
+their actual seat and launch order:
+
+```bash
+multi-seat-arch gpu-benchmark --solo-a solo-a.csv --solo-b solo-b.csv \
+  --first-a a-first-a.csv --first-b a-first-b.csv \
+  --reverse-a b-first-a.csv --reverse-b b-first-b.csv
+```
+
+The default acceptance thresholds are mean FPS >=30, normalized balance >=0.75,
+no >=250 ms frame freeze, and bounded p99 frametime regression. Adjust FPS and
+balance thresholds to the game/hardware via --min-fps and --min-balance.
+The synthetic regression case 200 vs 15 FPS is deliberately rejected.
+No benchmark is run automatically by CI on physical GPUs.

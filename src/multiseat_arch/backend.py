@@ -493,8 +493,11 @@ def _keyboard_layout() -> str:
 
 def _start_dlm(dlm: str, seats: list[Seat]) -> None:
     from .lease_config import write_configs
+    from .presentation_profile import snapshot
 
-    for card, path in write_configs(seat.connector for seat in seats).items():
+    connectors = [seat.connector for seat in seats]
+    snapshot(connectors)
+    for card, path in write_configs(connectors).items():
         _systemd_run(f"msa-dlm-{card}", [dlm, "--config", str(path), f"/dev/dri/{card}"],
                      properties=["Restart=on-failure", "RestartSec=1s"])
 

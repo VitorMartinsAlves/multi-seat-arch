@@ -49,7 +49,10 @@ def patch_tree(root: Path) -> None:
     environment.remove("KWIN_DRM_LEASE_FD");
     environment.remove("KWIN_DRM_LEASE");
     environment.remove("KWIN_DRM_DEVICES");
-    environment.remove("KWIN_RENDER_NODES");""")
+    environment.remove("KWIN_RENDER_NODES");
+    environment.remove("MSA_KWIN_NORMAL_PRIORITY");
+    environment.remove("KWIN_DRM_NO_DIRECT_SCANOUT");
+    environment.remove("KWIN_LOG_PERFORMANCE_DATA");""")
 
 
 if __name__ == "__main__":

@@ -54,6 +54,7 @@ fi
 
 python "$REPO_DIR/scripts/patch-kwin-drm-lease.py" "$SRC"
 python "$REPO_DIR/scripts/patch-kwin-seat-isolation.py" "$SRC"
+python "$REPO_DIR/scripts/patch-kwin-performance.py" "$SRC"
 
 grep -q 'MULTI_SEAT_ARCH_DRM_LEASE' "$SRC/src/core/session_logind.cpp" || {
   echo "Falha: patch de lease no LogindSession não foi aplicado." >&2
@@ -119,7 +120,7 @@ EOF
 sudo chmod 0755 /usr/local/bin/kwin-wayland-msa
 
 sudo install -d /usr/local/share/multi-seat-arch
-printf '%s\n' "$kwin_ver-private-kms-render-v4" | sudo tee /usr/local/share/multi-seat-arch/kwin-plasma-version >/dev/null
+printf '%s\n' "$kwin_ver-private-kms-render-v5" | sudo tee /usr/local/share/multi-seat-arch/kwin-plasma-version >/dev/null
 
 missing=$(env LD_LIBRARY_PATH="$PREFIX/usr/lib:${LD_LIBRARY_PATH:-}" ldd "$PREFIX/usr/bin/kwin_wayland" | grep 'not found' || true)
 if [[ -z "$missing" ]]; then

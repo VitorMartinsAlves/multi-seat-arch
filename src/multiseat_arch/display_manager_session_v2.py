@@ -58,6 +58,10 @@ def _start_kwin(*, greeter: bool) -> tuple[subprocess.Popen, dict[str, str]]:
         }
     )
     configure_kwin_gpu(env, card, required=not greeter)
+    from .presentation_profile import apply_profile
+
+    apply_profile(env, card, greeter=greeter)
+    print(f"MSA GPU: {connector} presentation profile={env['MSA_GPU_PROFILE']}", file=sys.stderr)
     if greeter:
         env["MSA_KWIN_GREETER"] = "1"
     else:
@@ -98,7 +102,8 @@ def _start_kwin(*, greeter: bool) -> tuple[subprocess.Popen, dict[str, str]]:
         _terminate_group(proc)
         raise
     client_env = env.copy()
-    for key in ("KWIN_DRM_LEASE_FD", "KWIN_DRM_LEASE", "KWIN_DRM_DEVICES", "KWIN_RENDER_NODES"):
+    for key in ("KWIN_DRM_LEASE_FD", "KWIN_DRM_LEASE", "KWIN_DRM_DEVICES", "KWIN_RENDER_NODES",
+                "KWIN_DRM_NO_DIRECT_SCANOUT", "MSA_KWIN_NORMAL_PRIORITY", "KWIN_LOG_PERFORMANCE_DATA"):
         client_env.pop(key, None)
     client_env["WAYLAND_DISPLAY"] = display
     # The wrapper binds its socket before KWin has a live Wayland server.

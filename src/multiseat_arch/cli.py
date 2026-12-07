@@ -49,6 +49,16 @@ def _build_parser() -> argparse.ArgumentParser:
     compare = sub.add_parser("gpu-compare", help="compara dois relatórios gpu-status")
     compare.add_argument("seat_a", type=Path)
     compare.add_argument("seat_b", type=Path)
+    profile = sub.add_parser("gpu-profile", help="política de apresentação para a próxima ativação")
+    profile.add_argument("mode", nargs="?", choices=["auto", "native", "composited", "normal-priority"])
+    profile.add_argument("--trace", action="store_true", help="grava CSV do KWin na próxima ativação")
+    bench = sub.add_parser("gpu-benchmark", help="compara seis CSVs MangoHud com log_interval=0")
+    for flag in ("solo-a", "solo-b", "first-a", "first-b", "reverse-a", "reverse-b"):
+        bench.add_argument("--" + flag, required=True, type=Path)
+    bench.add_argument("--min-fps", type=float, default=30.0)
+    bench.add_argument("--min-balance", type=float, default=0.75)
+    trace = sub.add_parser("gpu-trace-summary", help="resume CSV de apresentações do KWin")
+    trace.add_argument("csv", type=Path)
     sub.add_parser("plasma-enable", help="ativa o backend KWin/Plasma experimental")
     sub.add_parser("login-enable", help="ativa greeter por tela e login de qualquer usuário local")
     sub.add_parser("login-status", help="mostra se o login dinâmico está ativo")
@@ -225,6 +235,28 @@ def main() -> int:
 
             print(json.dumps(gpu_status(args.pid, args.sample_seconds), indent=2, ensure_ascii=False))
             return 0
+
+        if args.cmd == "gpu-profile":
+            from .presentation_profile import ACTIVE, read_policy, set_policy
+
+            if args.mode:
+                set_policy(args.mode, args.trace)
+            print(json.dumps({"configured": read_policy(), "active": read_policy(ACTIVE)}, indent=2))
+            return 0
+
+        if args.cmd == "gpu-trace-summary":
+            from .performance_benchmark import summarize_kwin
+            print(json.dumps(summarize_kwin(args.csv), indent=2))
+            return 0
+
+        if args.cmd == "gpu-benchmark":
+            from .performance_benchmark import benchmark, mango_frames
+
+            data = {name: mango_frames(getattr(args, name)) for name in
+                    ("solo_a", "solo_b", "first_a", "first_b", "reverse_a", "reverse_b")}
+            result = benchmark(data, args.min_fps, args.min_balance)
+            print(json.dumps(result, indent=2))
+            return 0 if result["passes_thresholds"] else 2
 
         if args.cmd == "gpu-compare":
             from .gpu_diagnostics import compare_reports

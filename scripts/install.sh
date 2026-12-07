@@ -126,7 +126,7 @@ kwin_pkg=$(pacman -Q kwin | awk '{print $2}')
 kwin_ver=$(printf '%s' "$kwin_pkg" | sed -E 's/-[0-9]+(\.[0-9]+)*$//')
 kwin_stamp=/usr/local/share/multi-seat-arch/kwin-plasma-version
 if [[ ! -x /usr/local/bin/kwin-wayland-msa || ! -x /opt/multi-seat-arch/kwin-plasma/usr/bin/kwin_wayland_wrapper ]] || \
-   [[ "$(cat "$kwin_stamp" 2>/dev/null || true)" != "$kwin_ver-private-kms-render-v4" ]]; then
+   [[ "$(cat "$kwin_stamp" 2>/dev/null || true)" != "$kwin_ver-private-kms-render-v5" ]]; then
   bash scripts/build-kwin-plasma.sh
 fi
 

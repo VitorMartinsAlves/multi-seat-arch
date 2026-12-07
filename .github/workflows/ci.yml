@@ -86,6 +86,8 @@ jobs:
           python scripts/patch-kwin-seat-isolation.py /tmp/kwin
           python scripts/patch-kwin-drm-lease.py /tmp/kwin
           python scripts/patch-kwin-seat-isolation.py /tmp/kwin
+          python scripts/patch-kwin-performance.py /tmp/kwin
+          python scripts/patch-kwin-performance.py /tmp/kwin
           git -C /tmp/kwin diff --check
       - name: Apply patches to pinned Atrium revision
         run: |

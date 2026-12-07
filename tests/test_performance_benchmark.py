@@ -1,0 +1,31 @@
+import tempfile
+import unittest
+from pathlib import Path
+from multiseat_arch.performance_benchmark import benchmark, mango_frames, summarize_kwin
+
+
+class BenchmarkTests(unittest.TestCase):
+    def test_200_vs_15_is_rejected_in_both_launch_orders(self):
+        data = {"solo_a": [5.0]*200, "solo_b": [5.0]*200,
+                "first_a": [5.0]*200, "first_b": [1000/15]*200,
+                "reverse_a": [1000/15]*200, "reverse_b": [5.0]*200}
+        result = benchmark(data)
+        self.assertFalse(result["passes_thresholds"])
+        self.assertAlmostEqual(result["simultaneous_cases"]["first"]["normalized_balance"], .075)
+
+    def test_balanced_slowdown_passes_but_freeze_fails(self):
+        data = {"solo_a": [5.0]*200, "solo_b": [10.0]*200,
+                "first_a": [10.0]*200, "first_b": [20.0]*200,
+                "reverse_a": [10.0]*200, "reverse_b": [20.0]*200}
+        self.assertTrue(benchmark(data)["passes_thresholds"])
+        data["first_b"][-1] = 500.0
+        self.assertFalse(benchmark(data)["passes_thresholds"])
+
+    def test_real_csv_layout_and_presentation_gap(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            mango = Path(tmp)/"game.csv"
+            mango.write_text("os,cpu,gpu\nLinux,Intel,AMD\nfps,frametime,elapsed\n"+"100,10,1\n"*100)
+            self.assertEqual(len(mango_frames(mango)),100)
+            trace = Path(tmp)/"kwin.csv"
+            trace.write_text("target pageflip timestamp,pageflip timestamp\n10000000,10000000\n20000000,20000000\n30000000,520000000\n")
+            self.assertEqual(summarize_kwin(trace)["gaps_250ms"],1)

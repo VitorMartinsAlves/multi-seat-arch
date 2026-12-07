@@ -89,7 +89,7 @@ def gpu_status(pids: list[int] | None = None, seconds: float = 2.0) -> dict:
         "environment": {name: os.environ[name] for name in (
             "WAYLAND_DISPLAY", "DISPLAY", "DRI_PRIME", "LIBGL_ALWAYS_SOFTWARE",
             "MESA_LOADER_DRIVER_OVERRIDE", "GALLIUM_DRIVER", "VK_ICD_FILENAMES",
-            "VK_DRIVER_FILES", "MESA_VK_WSI_PRESENT_MODE",
+            "VK_DRIVER_FILES", "MESA_VK_WSI_PRESENT_MODE", "MSA_GPU_PROFILE", "MSA_KWIN_TRACE_DIR",
         ) if name in os.environ},
         "render_nodes": access,
         "process": process_snapshot(os.getpid()),
