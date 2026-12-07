@@ -63,14 +63,43 @@ jobs:
           useradd --no-create-home --uid 19998 msa-ci-a
           useradd --no-create-home --uid 19999 msa-ci-b
           MSA_TEST_REAL_ACL=1 python -m unittest discover -s tests -p test_render_acl_integration.py -v
-      - name: Build patched lease manager from pinned real source
+      - name: Validate shell scripts
+        run: for script in scripts/*.sh; do bash -n "$script" || exit; done
+
+  native-runtime:
+    name: Compile native DRM and Atrium runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    container:
+      image: archlinux:base-devel
+    env:
+      PKG_CONFIG_PATH: /usr/local/lib/pkgconfig:/usr/local/lib64/pkgconfig
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install native build dependencies
+        run: pacman -Syu --noconfirm git python gtk4 pam systemd-libs
+      - name: Compile and install patched DRM lease manager
         run: |
           bash scripts/build-engine.sh
           test -x /usr/local/bin/drm-lease-manager
           pkg-config --exists libdlmclient
-          MSA_TEST_DLM_TRANSPORT=1 python -m unittest discover -s tests -p test_dlm_transport.py -v
-      - name: Validate shell scripts
-        run: for script in scripts/*.sh; do bash -n "$script" || exit; done
+          /usr/local/bin/drm-lease-manager --help
+      - name: Exercise compiled DRM socket timeout
+        env:
+          MSA_TEST_DLM_TRANSPORT: "1"
+        run: timeout 30s python -m unittest discover -s tests -p test_dlm_transport.py -v
+      - name: Compile patched Atrium at pinned revision
+        run: |
+          git init /tmp/atrium-build
+          git -C /tmp/atrium-build remote add origin https://github.com/kavau/atrium.git
+          git -C /tmp/atrium-build fetch --depth 1 origin 94db43b9e6dc6c109b03d5dd40668c938987a96e
+          git -C /tmp/atrium-build checkout --detach FETCH_HEAD
+          python scripts/patch-atrium-drm-lease.py /tmp/atrium-build
+          meson setup /tmp/atrium-build/build /tmp/atrium-build -Ddist=arch --buildtype=release
+          meson compile -C /tmp/atrium-build/build -j 2
+          test -x /tmp/atrium-build/build/atrium
+          test -x /tmp/atrium-build/build/atrium-start-session
+          test -x /tmp/atrium-build/build/atrium-gtk-greeter
 
   upstream-patches:
     name: Validate real upstream source patches
@@ -91,6 +120,17 @@ jobs:
           python scripts/patch-kwin-performance.py /tmp/kwin
           python scripts/patch-kwin-performance.py /tmp/kwin
           git -C /tmp/kwin diff --check
+      - name: Apply patches to pinned DRM lease manager
+        run: |
+          git init /tmp/dlm
+          git -C /tmp/dlm remote add origin https://github.com/AGLExport/drm-lease-manager.git
+          git -C /tmp/dlm fetch --depth 1 origin 68c48758c46d93c8e83abb2fb1ec168fa13d1a53
+          git -C /tmp/dlm checkout --detach FETCH_HEAD
+          python scripts/patch-dlm-ownership.py /tmp/dlm
+          python scripts/patch-dlm-transport.py /tmp/dlm
+          python scripts/patch-dlm-ownership.py /tmp/dlm
+          python scripts/patch-dlm-transport.py /tmp/dlm
+          git -C /tmp/dlm diff --check
       - name: Apply patches to pinned Atrium revision
         run: |
           git init /tmp/atrium
