@@ -25,7 +25,7 @@ NODE_RE = re.compile(r"/dev/dri/renderD[0-9]+")
 
 def _command(*args: str) -> str:
     return subprocess.run(args, check=True, text=True, stdout=subprocess.PIPE,
-                          stderr=subprocess.PIPE, timeout=5).stdout
+                          stderr=subprocess.PIPE, timeout=5, env={"PATH": "/usr/bin", "LC_ALL": "C"}).stdout
 
 
 def _acl(node: Path) -> dict[str, str]:
@@ -39,8 +39,12 @@ def _acl(node: Path) -> dict[str, str]:
 
 def _can_read_write(user: str, node: Path) -> bool:
     # Test as the actual account, including its normal supplementary groups.
+    account = pwd.getpwnam(user)
+    groups = os.getgrouplist(user, account.pw_gid)
     return all(subprocess.run(
-        ["/usr/bin/runuser", "-u", user, "--", "/usr/bin/test", flag, str(node)],
+        ["/usr/bin/test", flag, str(node)], user=account.pw_uid,
+        group=account.pw_gid, extra_groups=groups,
+        env={"PATH": "/usr/bin", "LC_ALL": "C"},
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5,
         check=False).returncode == 0 for flag in ("-r", "-w"))
 

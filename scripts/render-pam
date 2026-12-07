@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/python -I
 """Root-owned PAM entry point installed for the Atrium service only."""
 import sys
 from multiseat_arch.render_acl import main

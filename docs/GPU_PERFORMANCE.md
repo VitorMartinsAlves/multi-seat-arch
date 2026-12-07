@@ -2,7 +2,7 @@
 
 A large FPS imbalance is a regression to diagnose, not an expected GPU-sharing ratio. The fixed-user compatibility services use equal default CPU and I/O weights and the application service receives the existing render supplementary group. The normal Atrium/PAM login grants a temporary ACL only on the render node associated with the authenticated user's seat when the user lacks read/write access. It restores the prior ACL on logout, normal restore or activation recovery. It never changes the card node or adds permanent group memberships. The session health log also records sandbox support.
 
-From a terminal on **each** seat, compare:
+From a terminal on **each** seat, run `multi-seat-arch gpu-status` (without sudo) to capture a comparable JSON report. For manual checks, compare:
 
 ```bash
 id

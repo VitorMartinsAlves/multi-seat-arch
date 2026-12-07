@@ -128,6 +128,9 @@ def install(backend: ModuleType) -> None:
             backend.LAST_ERROR.unlink(missing_ok=True)
             DIAG.unlink(missing_ok=True)
             backend.stop_transient_units(exclude={backend.ACTIVATE_UNIT, backend.RESTORE_UNIT}, include_legacy=True)
+            from .render_acl import cleanup_all
+
+            cleanup_all()
             release_seat0()
             dlm = backend._resolve_binary("drm-lease-manager", "/usr/local/bin/drm-lease-manager")
             if not dlm:
