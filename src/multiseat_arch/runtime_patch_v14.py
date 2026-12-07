@@ -82,6 +82,9 @@ def install(backend: ModuleType) -> None:
         )
 
         backend.flush_inputs()
+        from .render_acl import cleanup_all
+
+        cleanup_all()
 
         try:
             audio_seat.clear_runtime_audio_seats(backend)

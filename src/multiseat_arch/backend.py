@@ -518,6 +518,9 @@ def _persist_activation_error(exc: BaseException) -> None:
 def _rollback_after_failed_start() -> None:
     stop_transient_units(exclude={ACTIVATE_UNIT, RESTORE_UNIT}, include_legacy=False)
     flush_inputs()
+    from .render_acl import cleanup_all
+
+    cleanup_all()
     _run(["systemctl", "isolate", "graphical.target"], check=False, timeout=30)
 
 

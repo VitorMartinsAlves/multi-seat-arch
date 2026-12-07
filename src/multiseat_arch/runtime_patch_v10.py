@@ -41,6 +41,7 @@ def _arm(backend: ModuleType) -> None:
             f"printf '%s\\n' {shlex.quote(message)} > {shlex.quote(error_path)}",
             "systemctl stop msa-app-login-manager.service 'msa-app-*' 'msa-seat-*' 'msa-input-*' 'msa-dlm-*' msa-hotplug.service 2>/dev/null || true",
             f"rm -f {shlex.quote(str(backend.RUNTIME_UDEV_RULES))} {shlex.quote(str(audio_rules))} {shlex.quote(legacy_audio_rules)}",
+            "/usr/lib/multi-seat-arch/render-pam --cleanup 2>/dev/null || true",
             "loginctl flush-devices 2>/dev/null || true",
             "udevadm control --reload 2>/dev/null || true",
             "udevadm trigger --subsystem-match=input --action=change 2>/dev/null || true",

@@ -135,7 +135,7 @@ sudo python -m pip install --break-system-packages --disable-pip-version-check .
 # The current Plasma runtime uses Atrium/PAM and the KDE/SDDM greeter.
 # Install it before regenerating autostart units.
 atrium_stamp=/usr/local/share/multi-seat-arch/atrium-version
-if [[ ! -x /usr/bin/atrium || "$(cat "$atrium_stamp" 2>/dev/null || true)" != "94db43b9e6dc6c109b03d5dd40668c938987a96e-msa-v1" ]]; then
+if [[ ! -x /usr/bin/atrium || "$(cat "$atrium_stamp" 2>/dev/null || true)" != "94db43b9e6dc6c109b03d5dd40668c938987a96e-msa-v2" ]]; then
   bash scripts/build-atrium-login-manager.sh
 fi
 

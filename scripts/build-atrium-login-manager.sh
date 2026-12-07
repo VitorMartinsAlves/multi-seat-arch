@@ -34,6 +34,12 @@ git -C "$SRC" fetch --depth 1 origin "$ATRIUM_REF" || true
 git -C "$SRC" checkout --force "$ATRIUM_REF"
 
 python "$REPO_DIR/scripts/patch-atrium-drm-lease.py" "$SRC"
+# PAM executes this root-owned helper only for Atrium session open/close.
+# It never grants primary DRM/card nodes or persistent group membership.
+sudo install -Dm755 "$REPO_DIR/scripts/render-pam" /usr/lib/multi-seat-arch/render-pam
+pam_file="$SRC/data/pam.d/atrium.arch"
+grep -q '^session.*pam_systemd.so' "$pam_file" || { echo "Atrium PAM anchor missing" >&2; exit 5; }
+sed -i '/^session.*pam_systemd\.so/a session  optional    pam_exec.so quiet /usr/lib/multi-seat-arch/render-pam' "$pam_file"
 grep -q 'MULTI_SEAT_ARCH_ATRIUM_DRM_LEASE' "$SRC/daemon/session/msa_drm_lease.c" || {
   echo "Falha: patch DRM lease do Atrium não foi aplicado." >&2
   exit 3
@@ -62,7 +68,7 @@ if [[ -f /etc/multi-seat-arch/dynamic-login ]]; then
 fi
 
 sudo install -d /usr/local/share/multi-seat-arch
-printf '%s\n' "$ATRIUM_REF-msa-v1" | sudo tee /usr/local/share/multi-seat-arch/atrium-version >/dev/null
+printf '%s\n' "$ATRIUM_REF-msa-v2" | sudo tee /usr/local/share/multi-seat-arch/atrium-version >/dev/null
 
 echo "Atrium multiseat patchado instalado."
 echo "Daemon: /usr/bin/atrium"
