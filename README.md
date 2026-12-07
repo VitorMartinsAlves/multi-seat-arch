@@ -5,7 +5,7 @@ Multiseat on Arch Linux/CachyOS with KDE Plasma 6 and a shared GPU using DRM lea
 ## Install
 
 ```bash
-git clone -b experimental/plasma-drm-lease-v1 https://github.com/VitorMartinsAlves/multi-seat-arch.git
+git clone https://github.com/VitorMartinsAlves/multi-seat-arch.git
 cd multi-seat-arch
 bash scripts/install.sh
 multi-seat-arch doctor
