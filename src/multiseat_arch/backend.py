@@ -103,7 +103,7 @@ def doctor(config: Config | None = None) -> list[Check]:
         missing = _ldd_missing(dlm)
         checks.append(Check(not missing, "bibliotecas do drm-lease-manager" if not missing else "drm-lease-manager: " + "; ".join(missing)))
 
-    comp = config.compositor if config else "/usr/local/bin/labwc"
+    comp = config.compositor if config else "/usr/local/bin/kwin-wayland-msa"
     comp_path = str(Path(comp)) if Path(comp).is_file() else _resolve_binary(Path(comp).name)
     checks.append(Check(comp_path is not None, f"compositor: {comp}"))
     if comp_path:
@@ -130,6 +130,8 @@ def _seat_has_configured_input(config: Config, seat: Seat) -> bool:
 
 def validate(config: Config) -> list[str]:
     errors: list[str] = []
+    if Path(config.compositor).name != "kwin-wayland-msa":
+        errors.append("Somente KDE Plasma/KWin é suportado.")
     if config.version != 2:
         errors.append(f"Versão de configuração não suportada: {config.version}")
 
@@ -489,60 +491,8 @@ def _keyboard_layout() -> str:
     return "us"
 
 
-def _start_user_apps(logical_seat: str, runtime_seat: str, uid: int, wayland_display: str) -> None:
-    env = {
-        "XDG_SESSION_TYPE": "wayland",
-        "XDG_CURRENT_DESKTOP": "labwc",
-        "XDG_RUNTIME_DIR": f"/run/user/{uid}",
-        "XDG_SEAT": runtime_seat,
-        "WAYLAND_DISPLAY": wayland_display,
-        "DBUS_SESSION_BUS_ADDRESS": f"unix:path=/run/user/{uid}/bus",
-    }
-    for suffix, app in [("desktop", ["pcmanfm-qt", "--desktop"]), ("terminal", ["xfce4-terminal"])]:
-        binary = _resolve_binary(app[0])
-        if not binary:
-            continue
-        try:
-            _systemd_run(
-                f"msa-app-{logical_seat}-{suffix}",
-                [binary, *app[1:]],
-                uid=uid,
-                env=env,
-                properties=[f"After=msa-seat-{logical_seat}.service", f"PartOf=msa-seat-{logical_seat}.service"],
-                no_block=True,
-            )
-        except Exception:
-            continue
-
-
 def _start_seat(config: Config, seat: Seat) -> None:
-    account = pwd.getpwnam(seat.user)
-    uid = account.pw_uid
-    runtime = runtime_seat_name(seat)
-    _wait_for_lease(seat.connector, uid)
-    compositor = config.compositor if Path(config.compositor).is_file() else _resolve_binary(Path(config.compositor).name)
-    if not compositor:
-        raise RuntimeError(f"Compositor não encontrado: {config.compositor}")
-
-    env = {
-        "XDG_SEAT": runtime,
-        "DRM_LEASE": seat.connector,
-        "XDG_SESSION_TYPE": "wayland",
-        "XDG_RUNTIME_DIR": f"/run/user/{uid}",
-        "SEATD_VTBOUND": "0",
-        "XKB_DEFAULT_LAYOUT": _keyboard_layout(),
-        "WLR_LIBINPUT_NO_DEVICES": "1",
-    }
-    unit = f"msa-seat-{seat.name}"
-    _systemd_run(
-        unit,
-        [compositor],
-        uid=uid,
-        env=env,
-        properties=["PAMName=login", "Restart=on-failure", "RestartSec=1s", "TimeoutStartSec=20s", "ExecStartPre=/bin/sleep 0.1"],
-    )
-    wayland_display = _wait_for_wayland(uid, f"{unit}.service")
-    _start_user_apps(seat.name, runtime, uid, wayland_display)
+    raise RuntimeError("KWin runtime layer was not installed.")
 
 
 def _helper_binary() -> str:
@@ -568,6 +518,9 @@ def _persist_activation_error(exc: BaseException) -> None:
 def _rollback_after_failed_start() -> None:
     stop_transient_units(exclude={ACTIVATE_UNIT, RESTORE_UNIT}, include_legacy=False)
     flush_inputs()
+    from .render_acl import cleanup_all
+
+    cleanup_all()
     _run(["systemctl", "isolate", "graphical.target"], check=False, timeout=30)
 
 

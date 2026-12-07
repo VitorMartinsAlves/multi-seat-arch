@@ -8,6 +8,10 @@ from multiseat_arch.model import Config, DeviceRule, Seat
 
 
 class ConfigTests(unittest.TestCase):
+    def test_legacy_compositor_migrates_to_plasma(self):
+        self.assertEqual(Config.from_dict({"compositor": "/usr/local/bin/labwc"}).compositor,
+                         "/usr/local/bin/kwin-wayland-msa")
+
     def test_roundtrip_v2(self):
         value = Config(
             seats=[

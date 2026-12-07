@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from multiseat_arch import runtime_patch, session_shell
+from multiseat_arch import runtime_patch, session_health
 
 
 class RuntimeCapabilityTests(unittest.TestCase):
@@ -27,12 +27,12 @@ class RuntimeCapabilityTests(unittest.TestCase):
                 "DISPLAY": ":0",
             }
             with patch.dict(os.environ, env, clear=False), patch(
-                "multiseat_arch.session_shell.shutil.which",
+                "multiseat_arch.session_health.shutil.which",
                 side_effect=lambda name: f"/usr/bin/{name}" if name in {"unshare", "bwrap"} else None,
             ), patch(
-                "multiseat_arch.session_shell._command_result", return_value=(0, "")
+                "multiseat_arch.session_health._command_result", return_value=(0, "")
             ):
-                session_shell._write_session_health()
+                session_health._write_session_health()
 
             text = (runtime / "multi-seat-arch-health.log").read_text(encoding="utf-8")
             self.assertIn("seat=seat-card1-HDMI-A-1", text)
