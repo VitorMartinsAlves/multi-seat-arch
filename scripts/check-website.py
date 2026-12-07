@@ -81,4 +81,20 @@ ns = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9"}
 urls = {e.text for e in ET.parse(ROOT / "sitemap.xml").findall("s:url/s:loc", ns)}
 assert urls == set(canon), urls
 assert (ROOT / ".nojekyll").is_file()
+import struct
+import zlib
+png = (ROOT / "assets/social-preview.png").read_bytes()
+assert png[:8] == b"\x89PNG\r\n\x1a\n"
+assert struct.unpack(">II", png[16:24]) == (1200, 630)
+offset = 8
+idat = []
+while offset < len(png):
+    length = struct.unpack(">I", png[offset:offset+4])[0]
+    kind = png[offset+4:offset+8]
+    data = png[offset+8:offset+8+length]
+    checksum = struct.unpack(">I", png[offset+8+length:offset+12+length])[0]
+    assert zlib.crc32(kind + data) & 0xffffffff == checksum
+    if kind == b"IDAT": idat.append(data)
+    offset += length + 12
+assert len(zlib.decompress(b"".join(idat))) == 1201 * 630
 print("Validated four pages, reciprocal hreflang, canonical URLs, metadata, JSON-LD, local links, assets and sitemap.")

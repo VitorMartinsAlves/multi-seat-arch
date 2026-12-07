@@ -30,7 +30,7 @@ Use natural language; Google ignores meta keywords. Do not buy links, generate d
 3. Verify the four canonical URLs and sitemap respond with HTTP 200.
 4. In Google Search Console add a URL-prefix property for https://vitormartinsalves.github.io/multi-seat-arch/. Verify with a supported method (HTML file is suitable for GitHub Pages); put the exact verification file in docs/ if requested.
 5. Submit sitemap.xml and inspect/request indexing for the homepage and translated guide. GitHub project sites are under a subpath; docs/robots.txt would not be an origin-level robots.txt, so none is included. Check the actual origin robots policy after deployment.
-6. Add the About description/topics/website, and configure a repository social preview image. Site meta tags provide titles and descriptions; add a real 1200x630 PNG social preview after publication.
+6. Add the About description/topics/website, and configure a repository social preview image. Site meta tags provide titles, descriptions and a 1200x630 PNG social preview at docs/assets/social-preview.png. Upload that image in repository Settings > Social preview.
 7. Publish an actual screen recording and reproducible benchmarks on supported hardware. Add screenshots and test matrix only when real evidence is available.
 8. Share a substantive tutorial with Arch/CachyOS/KDE communities, r/linux_gaming and Brazilian Linux communities where rules allow. Add relevant project links to your own portfolio, README, and legitimate discussions. Avoid spam.
 9. Track Search Console impressions, clicks, search queries and indexing. Improve content from actual questions and performance evidence. Ranking first cannot be guaranteed.
