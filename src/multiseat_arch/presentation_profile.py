@@ -10,7 +10,7 @@ from pathlib import Path
 
 SETTINGS = Path("/etc/multi-seat-arch/gpu-profile.json")
 ACTIVE = Path("/run/multi-seat-arch-gpu-profile.json")
-MODES = {"auto", "native", "composited", "normal-priority"}
+MODES = {"auto", "native", "composited", "normal-priority", "native-normal-priority"}
 
 
 def read_policy(path: Path = SETTINGS) -> dict:
@@ -71,7 +71,7 @@ def apply_profile(env: dict[str, str], card: str, *, greeter: bool = False,
     effective = "composited" if mode == "auto" and shared else "native" if mode == "auto" else mode
     if effective in {"composited", "normal-priority"}:
         env["KWIN_DRM_NO_DIRECT_SCANOUT"] = "1"
-    if effective == "normal-priority":
+    if effective in {"normal-priority", "native-normal-priority"}:
         env["MSA_KWIN_NORMAL_PRIORITY"] = "1"
     env["MSA_GPU_PROFILE"] = effective
     if greeter or not data["trace"]:

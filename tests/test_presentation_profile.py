@@ -19,3 +19,9 @@ class PresentationProfileTests(unittest.TestCase):
         self.assertNotIn("MSA_KWIN_NORMAL_PRIORITY",env)
         apply_profile(env,"card0",policy={"mode":"normal-priority","trace":False})
         self.assertEqual(env["MSA_KWIN_NORMAL_PRIORITY"],"1")
+
+    def test_native_normal_priority_is_independent_of_scanout(self):
+        env = {"KWIN_DRM_NO_DIRECT_SCANOUT": "1"}
+        apply_profile(env, "card0", policy={"mode": "native-normal-priority", "trace": False})
+        self.assertNotIn("KWIN_DRM_NO_DIRECT_SCANOUT", env)
+        self.assertEqual(env["MSA_KWIN_NORMAL_PRIORITY"], "1")

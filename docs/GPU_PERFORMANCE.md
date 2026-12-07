@@ -137,3 +137,37 @@ sampling and captures shorter than 30 seconds by default (`--min-seconds`).
 It also flags elapsed gaps of 250 ms or more. A passing report still cannot
 certify the game was played in identical scenes or that the files were captured
 simultaneously; record those conditions manually.
+
+## Fifth review: isolate the contention variables
+
+The profiles now form an independent two-by-two experiment. Keep the existing
+auto default until real measurements show otherwise.
+
+| Profile | Direct scanout | Elevated EGL priority |
+|---|---|---|
+| native | Upstream default | Upstream default |
+| composited | Disabled | Upstream default |
+| native-normal-priority | Upstream default | Suppressed |
+| normal-priority | Disabled | Suppressed |
+
+With both games running, collect their real PIDs and run once:
+
+```bash
+sudo multi-seat-arch gpu-live --pid-a 1234 --pid-b 5678 --seconds 10 > simultaneous.json
+```
+
+Replace the sample PIDs. Repeat flags for additional game processes of the same
+user. This samples the two groups in the same monotonic time window, compares
+CPU quota and weight paths, thread scheduling, affinity, cumulative runnable
+queue delay, GPU engine activity and driver-reported DRM memory. It does not
+change priority or launch any program as root. Use gpu-status in each actual
+session to verify the renderer and compositor. Missing data remains unknown;
+per-thread wait totals and memory across clients must not be interpreted as
+wall-clock delay or unique physical GPU memory. CPU schedstat wait accounting
+depends on the kernel configuration. The report measures contention, not FPS.
+
+The benchmark also requires each simultaneous run to retain at least 40% of
+its own solo FPS by default (adjust with --min-solo-fraction). This prevents an
+equally degraded result such as 200/200 FPS solo and 40/40 simultaneous from
+passing merely because the slowdown is symmetric. This is an explicit
+acceptance target, not an FPS cap or a guarantee for every workload.
