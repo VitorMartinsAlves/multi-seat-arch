@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import signal
 import stat
 import shutil
 import subprocess
@@ -56,7 +57,11 @@ def _start_kwin(*, greeter: bool) -> tuple[subprocess.Popen, dict[str, str]]:
             "MOZ_ENABLE_WAYLAND": "1",
         }
     )
-    configure_kwin_gpu(env, card)
+    configure_kwin_gpu(env, card, required=not greeter)
+    if greeter:
+        env["MSA_KWIN_GREETER"] = "1"
+    else:
+        env.pop("MSA_KWIN_GREETER", None)
     if not greeter:
         env["DBUS_SESSION_BUS_ADDRESS"] = f"unix:path={runtime}/bus"
     if greeter:
@@ -78,6 +83,7 @@ def _start_kwin(*, greeter: bool) -> tuple[subprocess.Popen, dict[str, str]]:
             args,
             env=env,
             pass_fds=(KWIN_FIXED_LEASE_FD,),
+            start_new_session=True,
         )
     finally:
         if duplicated:
@@ -89,7 +95,7 @@ def _start_kwin(*, greeter: bool) -> tuple[subprocess.Popen, dict[str, str]]:
     try:
         display = base._wait_new_socket(runtime, before, proc)
     except BaseException:
-        base._terminate(proc)
+        _terminate_group(proc)
         raise
     client_env = env.copy()
     for key in ("KWIN_DRM_LEASE_FD", "KWIN_DRM_LEASE", "KWIN_DRM_DEVICES", "KWIN_RENDER_NODES"):
@@ -106,9 +112,52 @@ def _start_kwin(*, greeter: bool) -> tuple[subprocess.Popen, dict[str, str]]:
             if result.returncode:
                 raise RuntimeError(f"KWin Wayland probe failed: {result.stderr.strip()}")
         except BaseException:
-            base._terminate(proc)
+            _terminate_group(proc)
             raise
     return proc, client_env
+
+
+def _terminate_group(proc: subprocess.Popen | None) -> None:
+    """Terminate wrapper and its descendants even if the wrapper already died."""
+    if proc is None:
+        return
+    # start_new_session makes the child's PID its private process group.
+    # Do not send signals to our own session or other seats.
+    try:
+        os.killpg(proc.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        pass
+    deadline = time.monotonic() + 3.0
+    while time.monotonic() < deadline:
+        proc.poll()  # reap the leader so an empty process group disappears
+        try:
+            os.killpg(proc.pid, 0)
+        except ProcessLookupError:
+            break
+        time.sleep(0.05)
+    else:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    try:
+        proc.wait(timeout=3)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait(timeout=3)
+
+
+def _exit_on_signal(signum, _frame):
+    # Ensure Atrium's SIGTERM takes the normal finally/cleanup path.
+    # Ignore repeated termination signals while tearing down the children.
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    raise SystemExit(128 + signum)
+
+
+def _install_signal_handlers():
+    signal.signal(signal.SIGTERM, _exit_on_signal)
+    signal.signal(signal.SIGINT, _exit_on_signal)
 
 
 def _proc_parent_map() -> dict[int, int]:
@@ -199,6 +248,7 @@ def greeter_main() -> int:
     user-facing login UI; sddm_greeter_bridge translates its login request back
     into Atrium's credential/result pipes.
     """
+    _install_signal_handlers()
     kwin: subprocess.Popen | None = None
     try:
         kwin, env = _start_kwin(greeter=True)
@@ -209,10 +259,11 @@ def greeter_main() -> int:
         print(f"multi-seat-arch KDE login greeter: {exc}", file=sys.stderr)
         return 1
     finally:
-        base._terminate(kwin)
+        _terminate_group(kwin)
 
 
 def plasma_main() -> int:
+    _install_signal_handlers()
     kwin: subprocess.Popen | None = None
     session: subprocess.Popen | None = None
     try:
@@ -239,7 +290,7 @@ def plasma_main() -> int:
 
         _restore_user_runtime(env)
         env["MSA_WAYLAND_DISPLAY"] = env["WAYLAND_DISPLAY"]
-        session = subprocess.Popen([helper], env=env)
+        session = subprocess.Popen([helper], env=env, start_new_session=True)
         while True:
             code = session.poll()
             if code is not None:
@@ -251,5 +302,5 @@ def plasma_main() -> int:
         print(f"multi-seat-arch Plasma login session: {exc}", file=sys.stderr)
         return 1
     finally:
-        base._terminate(session)
-        base._terminate(kwin)
+        _terminate_group(session)
+        _terminate_group(kwin)

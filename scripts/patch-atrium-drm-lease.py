@@ -54,7 +54,16 @@ int msa_drm_lease_env(const char *seat_name, char **fd_env, char **name_env) {{
     }}
 
     const char *lease_name = seat_name + 5;
-    struct dlm_lease *lease = dlm_get_lease(lease_name);
+    // The daemon processes the previous greeter disconnect asynchronously.
+    // Retry a bounded handoff rather than revoking a live owner or looping.
+    struct dlm_lease *lease = NULL;
+    for (int attempt = 0; attempt < 20; ++attempt) {{
+        lease = dlm_get_lease(lease_name);
+        if (lease)
+            break;
+        if (attempt < 19)
+            usleep(100000);
+    }}
     if (!lease) {{
         log_error("msa_drm_lease_env: dlm_get_lease(%s) failed: %s", lease_name, strerror(errno));
         return -1;
@@ -63,6 +72,7 @@ int msa_drm_lease_env(const char *seat_name, char **fd_env, char **name_env) {{
     const int source_fd = dlm_lease_fd(lease);
     if (source_fd < 0) {{
         log_error("msa_drm_lease_env: invalid fd for %s", lease_name);
+        dlm_release_lease(lease);
         return -1;
     }}
 
@@ -72,6 +82,7 @@ int msa_drm_lease_env(const char *seat_name, char **fd_env, char **name_env) {{
     const int inherited_fd = fcntl(source_fd, F_DUPFD, 3);
     if (inherited_fd < 0) {{
         log_syserr("msa_drm_lease_env: F_DUPFD");
+        dlm_release_lease(lease);
         return -1;
     }}
     (void)fcntl(source_fd, F_SETFD, FD_CLOEXEC);
@@ -79,12 +90,14 @@ int msa_drm_lease_env(const char *seat_name, char **fd_env, char **name_env) {{
     if (asprintf(fd_env, "KWIN_DRM_LEASE_FD=%d", inherited_fd) < 0 ||
         asprintf(name_env, "KWIN_DRM_LEASE=%s", lease_name) < 0) {{
         close(inherited_fd);
+        dlm_release_lease(lease);
         return -1;
     }}
 
-    /* Do not call dlm_release_lease(): that would revoke the lease. The handle
-       intentionally dies at exec while inherited_fd keeps the kernel lease
-       alive until KWin exits. */
+    /* Do not call dlm_release_lease(): that would revoke the lease.
+       The libdlmclient socket is also inherited by the Python supervisor;
+       the daemon revokes on its disconnect. Popen passes only the KMS fd to
+       KWin, so the supervisor owns the socket for exactly this session. */
     log_info("prepared DRM lease %s as inherited fd %d", lease_name, inherited_fd);
     return 0;
 }}

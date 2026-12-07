@@ -111,12 +111,15 @@ fi
 # Use KDE's wrapper: it allocates the per-session XWayland display and
 # Xauthority before launching kwin_wayland. The DRM lease remains on inherited
 # fixed fd 198 for the patched KWin child.
+if [[ ${MSA_KWIN_GREETER:-0} == 1 ]]; then
+  exec "$ROOT/bin/kwin_wayland_wrapper" "$@"
+fi
 exec "$ROOT/bin/kwin_wayland_wrapper" --xwayland "$@"
 EOF
 sudo chmod 0755 /usr/local/bin/kwin-wayland-msa
 
 sudo install -d /usr/local/share/multi-seat-arch
-printf '%s\n' "$kwin_ver-private-kms-render-v3" | sudo tee /usr/local/share/multi-seat-arch/kwin-plasma-version >/dev/null
+printf '%s\n' "$kwin_ver-private-kms-render-v4" | sudo tee /usr/local/share/multi-seat-arch/kwin-plasma-version >/dev/null
 
 missing=$(env LD_LIBRARY_PATH="$PREFIX/usr/lib:${LD_LIBRARY_PATH:-}" ldd "$PREFIX/usr/bin/kwin_wayland" | grep 'not found' || true)
 if [[ -z "$missing" ]]; then

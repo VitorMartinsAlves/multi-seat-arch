@@ -27,7 +27,7 @@ def render_nodes(card: str, sys_root: Path = Path("/sys/class/drm"),
     return sorted(result)
 
 
-def configure_kwin_gpu(env: dict[str, str], card: str) -> None:
+def configure_kwin_gpu(env: dict[str, str], card: str, *, required: bool = False) -> None:
     """Select the render node of the leased card, not arbitrary seat0 GPUs."""
     env.pop("KWIN_RENDER_NODES", None)
     nodes = render_nodes(card)
@@ -35,8 +35,12 @@ def configure_kwin_gpu(env: dict[str, str], card: str) -> None:
         # KWin >= 6.7.4 honors this; older supported builds discover by DRM id.
         env["KWIN_RENDER_NODES"] = ":".join(map(str, nodes))
     if not report_render_access(card):
-        print(f"MSA GPU: KWin startup without verified render access for {card}",
-              file=sys.stderr)
+        message = f"MSA GPU: KWin startup without verified render access for {card}"
+        if required and nodes:
+            # A known GPU with denied access is a broken session, not an
+            # acceptable 10 FPS software-rendering fallback.
+            raise RuntimeError(message + "; inspect PAM render ACL and logind")
+        print(message, file=sys.stderr)
 
 
 def report_render_access(card: str) -> bool:
