@@ -1,6 +1,10 @@
-# Multi Seat Arch — KDE Plasma
+# Multi Seat Arch — One PC, multiple users on Linux
 
 Multiseat on Arch Linux/CachyOS with KDE Plasma 6 and a shared GPU using DRM leases. Each physical monitor receives its own KWin Wayland session, keyboard, mouse and user. The system KWin package is not replaced. Other desktop environments are no longer supported.
+
+**[Website (English)](https://vitormartinsalves.github.io/multi-seat-arch/) · [Site em português](https://vitormartinsalves.github.io/multi-seat-arch/pt-br/) · [Setup guide](https://vitormartinsalves.github.io/multi-seat-arch/guide/one-pc-two-users/)** (after GitHub Pages is enabled)
+
+Use one computer with two monitors, keyboards and mice for separate users at the same time. An experimental open-source multiseat alternative for Arch Linux/CachyOS users looking for independent physical workstations, rather than an extended desktop or a virtual machine.
 
 ## Install
 
