@@ -75,6 +75,8 @@ def _sync_activation_environment() -> None:
         "XDG_SESSION_TYPE",
         "XDG_SEAT",
         "MSA_GPU_CARD",
+        "MSA_GPU_PROFILE",
+        "MSA_KWIN_TRACE_DIR",
         "XDG_DATA_DIRS",
         "XDG_CONFIG_DIRS",
         "XDG_MENU_PREFIX",
@@ -84,15 +86,18 @@ def _sync_activation_environment() -> None:
     ]
     available = [name for name in names if os.environ.get(name)]
     absent_x11 = [name for name in ("DISPLAY", "XAUTHORITY") if not os.environ.get(name)]
+    absent_trace = [] if os.environ.get("MSA_KWIN_TRACE_DIR") else ["MSA_KWIN_TRACE_DIR"]
     if shutil.which("dbus-update-activation-environment"):
         # D-Bus activation has no unset API; explicitly replace stale values.
         _run(["dbus-update-activation-environment", "--systemd", *available,
-              *(name + "=" for name in absent_x11)])
+              *(name + "=" for name in absent_x11 + absent_trace)])
     if shutil.which("systemctl"):
         if available:
             _run(["systemctl", "--user", "import-environment", *available])
         if absent_x11:
             _run(["systemctl", "--user", "unset-environment", *absent_x11])
+        if absent_trace:
+            _run(["systemctl", "--user", "unset-environment", *absent_trace])
 
 
 def _prepare_plasma_xdg_environment() -> None:

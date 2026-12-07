@@ -85,6 +85,9 @@ def install(backend: ModuleType) -> None:
         from .render_acl import cleanup_all
 
         cleanup_all()
+        from .presentation_profile import clear_active
+
+        clear_active()
 
         try:
             audio_seat.clear_runtime_audio_seats(backend)

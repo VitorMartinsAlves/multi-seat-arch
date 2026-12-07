@@ -88,6 +88,7 @@ jobs:
           python scripts/patch-kwin-seat-isolation.py /tmp/kwin
           python scripts/patch-kwin-performance.py /tmp/kwin
           python scripts/patch-kwin-performance.py /tmp/kwin
+          ! grep -F '\n' /tmp/kwin/src/opengl/eglcontext.cpp | grep MULTI_SEAT_ARCH_PERFORMANCE_PROFILE
           git -C /tmp/kwin diff --check
       - name: Apply patches to pinned Atrium revision
         run: |

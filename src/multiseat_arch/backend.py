@@ -532,6 +532,9 @@ def _rollback_after_failed_start() -> None:
     from .render_acl import cleanup_all
 
     cleanup_all()
+    from .presentation_profile import clear_active
+
+    clear_active()
     _run(["systemctl", "isolate", "graphical.target"], check=False, timeout=30)
 
 

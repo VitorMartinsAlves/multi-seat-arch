@@ -50,6 +50,14 @@ def snapshot(connectors, settings: Path = SETTINGS, active: Path = ACTIVE) -> No
     _write(active, data)
 
 
+def clear_active(path: Path = ACTIVE) -> None:
+    # Recovery should never be blocked by failure to remove diagnostic state.
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
 def apply_profile(env: dict[str, str], card: str, *, greeter: bool = False,
                   policy: dict | None = None) -> Path | None:
     # Ignore stale/inherited tuning values: both sessions on a card should

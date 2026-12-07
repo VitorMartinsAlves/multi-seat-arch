@@ -14,8 +14,8 @@ def patch_tree(root: Path) -> None:
         if text.count(anchor) != 1:
             raise RuntimeError("KWin EGL priority anchor changed")
         text = text.replace(anchor,
-            '    // MULTI_SEAT_ARCH_PERFORMANCE_PROFILE: diagnostic only.\\n'
-            '    const bool haveContextPriority = qEnvironmentVariableIntValue("MSA_KWIN_NORMAL_PRIORITY") == 0\\n'
+            '    // MULTI_SEAT_ARCH_PERFORMANCE_PROFILE: diagnostic only.\n'
+            '    const bool haveContextPriority = qEnvironmentVariableIntValue("MSA_KWIN_NORMAL_PRIORITY") == 0\n'
             '        && display->hasExtension(QByteArrayLiteral("EGL_IMG_context_priority"));', 1)
         egl.write_text(text)
     loop = root / "src/core/renderloop.cpp"
@@ -25,9 +25,9 @@ def patch_tree(root: Path) -> None:
         if text.count(anchor) != 1:
             raise RuntimeError("KWin render trace anchor changed")
         text = text.replace(anchor,
-            '        // MULTI_SEAT_ARCH_PERFORMANCE_PROFILE: per-login trace destination.\\n'
-            '        const QString traceDir = QString::fromLocal8Bit(qgetenv("MSA_KWIN_TRACE_DIR"));\\n'
-            '        const QString tracePrefix = traceDir.isEmpty() ? QString() : traceDir + QLatin1Char(\'/\');\\n'
+            '        // MULTI_SEAT_ARCH_PERFORMANCE_PROFILE: per-login trace destination.\n'
+            '        const QString traceDir = QString::fromLocal8Bit(qgetenv("MSA_KWIN_TRACE_DIR"));\n'
+            '        const QString tracePrefix = traceDir.isEmpty() ? QString() : traceDir + QLatin1Char(\'/\');\n'
             '        m_debugOutput = std::fstream(qPrintable(tracePrefix + "kwin perf statistics " + output->name() + ".csv"), std::ios::out);', 1)
         loop.write_text(text)
 

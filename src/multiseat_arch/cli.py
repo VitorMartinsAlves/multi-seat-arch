@@ -241,7 +241,7 @@ def main() -> int:
 
             if args.mode:
                 set_policy(args.mode, args.trace)
-            print(json.dumps({"configured": read_policy(), "active": read_policy(ACTIVE)}, indent=2))
+            print(json.dumps({"configured": read_policy(), "active": read_policy(ACTIVE) if ACTIVE.is_file() else None}, indent=2))
             return 0
 
         if args.cmd == "gpu-trace-summary":
