@@ -61,6 +61,9 @@ if [[ -f /etc/multi-seat-arch/dynamic-login ]]; then
   sudo multi-seat-arch login-enable
 fi
 
+sudo install -d /usr/local/share/multi-seat-arch
+printf '%s\n' "$ATRIUM_REF-msa-v1" | sudo tee /usr/local/share/multi-seat-arch/atrium-version >/dev/null
+
 echo "Atrium multiseat patchado instalado."
 echo "Daemon: /usr/bin/atrium"
 echo "Greeter: /usr/lib/atrium/atrium-gtk-greeter"

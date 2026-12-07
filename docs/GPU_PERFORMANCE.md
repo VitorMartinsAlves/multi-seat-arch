@@ -1,6 +1,6 @@
 # Simultaneous gaming on two Plasma seats
 
-A large FPS imbalance is a regression to diagnose, not an expected GPU-sharing ratio. The fixed-user compositor and application services use equal default CPU and I/O weights; the Plasma application service receives the existing render supplementary group. Dynamic login uses the authenticated user's normal group memberships.
+A large FPS imbalance is a regression to diagnose, not an expected GPU-sharing ratio. The fixed-user compatibility services use equal default CPU and I/O weights and the application service receives the existing render supplementary group. The normal Atrium/PAM login uses the authenticated user's group memberships. The session health log also records sandbox support.
 
 From a terminal on **each** seat, compare:
 

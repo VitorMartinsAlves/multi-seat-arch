@@ -34,7 +34,7 @@ jobs:
           window.close()
           app.processEvents()
           PY
-      - run: bash -n scripts/*.sh
+      - run: for script in scripts/*.sh; do bash -n "$script" || exit; done
 
   arch-smoke:
     name: Arch Linux smoke
@@ -58,4 +58,4 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: python -m unittest discover -s tests -v
       - name: Validate shell scripts
-        run: bash -n scripts/*.sh
+        run: for script in scripts/*.sh; do bash -n "$script" || exit; done

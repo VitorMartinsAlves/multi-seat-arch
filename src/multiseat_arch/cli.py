@@ -45,7 +45,6 @@ def _build_parser() -> argparse.ArgumentParser:
     sub.add_parser("status")
     sub.add_parser("plasma-enable", help="ativa o backend KWin/Plasma experimental")
     sub.add_parser("login-enable", help="ativa greeter por tela e login de qualquer usuário local")
-    sub.add_parser("login-disable", help="desativa o greeter e volta ao usuário fixo por seat")
     sub.add_parser("login-status", help="mostra se o login dinâmico está ativo")
     sub.add_parser("autostart-enable", help="inicia o multiseat automaticamente ao ligar o PC")
     sub.add_parser("autostart-disable", help="desativa o início automático do multiseat")
@@ -232,11 +231,6 @@ def main() -> int:
             _set_compositor(PLASMA_EXPERIMENTAL)
             dynamic_login.enable()
             print("Login dinâmico ativado: cada tela terá greeter próprio e usuário não fixo.")
-            return 0
-
-        if args.cmd == "login-disable":
-            dynamic_login.disable()
-            print("Login dinâmico desativado; o modo Plasma volta a usar o usuário fixo configurado por seat.")
             return 0
 
         if args.cmd == "login-status":

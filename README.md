@@ -12,9 +12,9 @@ multi-seat-arch doctor
 multi-seat-arch-gui
 ```
 
-The installer builds drm-lease-manager and an isolated patched KWin matching the installed version. For independent KDE/SDDM login screens, also run `bash scripts/build-atrium-login-manager.sh` and `sudo multi-seat-arch login-enable`. Fixed-user sessions do not require Atrium.
+The installer builds drm-lease-manager and an isolated patched KWin matching the installed version. It also builds the patched Atrium/PAM backend for independent KDE/SDDM login screens.
 
-Configure one monitor and distinct local user per seat, assign peripherals, validate and start. Use `sudo multi-seat-arch restore` to return to the normal desktop. Do not enable boot autostart until both seats have been tested.
+Configure one monitor per seat, assign peripherals, validate and start. Log in with distinct local users on the KDE greeters. Use `sudo multi-seat-arch restore` to return to the normal desktop. Do not enable boot autostart until both seats have been tested.
 
 ## Gaming and performance
 

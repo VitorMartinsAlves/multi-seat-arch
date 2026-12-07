@@ -207,6 +207,9 @@ def main() -> int:
 
     _import_matching_xwayland_environment(timeout=0.0)
     _sync_activation_environment()
+    from .session_health import _write_session_health
+
+    _write_session_health()
 
     children: list[subprocess.Popen] = []
     _start_polkit_agent(children)
